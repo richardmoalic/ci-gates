@@ -14,11 +14,13 @@ discovers tracked shell files by shebang so extensionless wrappers such as
 - [x] Cover future `scripts/` files without relying on `.sh` extensions
 - [x] Document the static shell-lint layer and extensionless discovery
 - [x] Verify an extensionless fixture with a real warning is rejected
-- [ ] Run the quality workflow locally with `ci:local`
-- [ ] Push and open PR
+- [x] Run the quality workflow locally with `ci:local`
+- [x] Push and open PR: https://github.com/richardmoalic/ci-gates/pull/4
 
 ## History snapshot
 
 - Base: `main` at `938b4b3` (`feat: add local act workflow testing (#3)`)
 - Branch: `ci/shellcheck-gate`
-- Status: implementation and negative fixture verification complete.
+- Local verification: `ci:local` passes, including the new shellcheck step.
+- Remote checks: `quality` and `CodeQL` pass.
+- Status: ready for review and squash merge.
