@@ -20,3 +20,6 @@ A task contract makes the platform language- and topology-agnostic. New language
 - Contract validation must fail early with actionable errors naming the missing task.
 - Consumers own build/test correctness; the platform owns gates and stages.
 - The contract (tasks, env vars, inputs/outputs) is versioned public API.
+- The contract is documented in [`docs/onboarding.md`](../../docs/onboarding.md)
+  and validated in the `quality` stage; a standalone `CONTRACT.md` is not
+  required.

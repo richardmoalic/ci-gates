@@ -112,6 +112,7 @@ in the job summary so they are auditable.
 | FR PL-2 (secret scan) | `secret-scan` stage |
 | FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |
 | FR PL-7, PL-8 (signing, attestation, verify) | `attest` + `verify` stages |
-| FR PL-9 (digest promotion) | `publish`/`release` stages |
+| FR PL-9 (digest promotion) | `publish` stage |
+| FR PL-10 (platform release) | Platform self-release workflow (not the consumer pipeline) |
 
-Related ADRs: 0005, 0006, 0007.
+Related ADRs: 0005, 0006, 0007, 0009.

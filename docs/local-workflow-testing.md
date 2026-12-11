@@ -49,7 +49,7 @@ Not supported:
 
 - `.github/workflows/codeql.yml` (CodeQL needs GitHub code-scanning/SARIF)
 - secret scanning and SARIF upload services
-- attestation, signing, registry promotion, release, and publish stages
+- attestation, signing, registry promotion, publish, and platform self-release
 - consumer verification workflows and GitHub OIDC
 
 Do not use act to run untrusted fork or pull-request code. It executes workflow
