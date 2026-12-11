@@ -96,4 +96,14 @@ gate verdicts; never weaken a gate to work around a trap.
   version and passes it to the installer. Review wrapper changes when
   regenerating with `mise generate install-script`.
 
-Related ADRs: 0003, 0005, 0006, 0007.
+## 13. act is not CI
+
+- **Symptom:** `act` passes locally but required GitHub checks fail, or the
+  reverse.
+- **Cause:** act approximates GitHub contexts, permissions, secrets, OIDC,
+  SARIF/CodeQL, and hosted-runner contents.
+- **Fix:** use act only for fast YAML/event/shell feedback; keep CodeQL and
+  supply-chain stages on GitHub, and never treat local success as required-check
+  or trust evidence. See ADR-0008.
+
+Related ADRs: 0003, 0005, 0006, 0007, 0008.

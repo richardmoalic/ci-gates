@@ -39,6 +39,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0005 | Immutability gate and immutable digest promotion |
 | 0006 | Two-level trust boundary |
 | 0007 | Trunk-based branching and least-privilege defaults |
+| 0008 | Local workflow testing with act |
 
 ---
 
@@ -170,6 +171,8 @@ Commands are `mise` tasks run through the committed wrapper. (Greenfield: intend
 ```bash
 ./bin/mise install --locked   # install pinned tools (all jobs)
 ./bin/mise tasks              # list available tasks
+./bin/mise run ci:local:dry   # act dry-run of the self-CI workflow
+./bin/mise run ci:local       # act run of the self-CI quality workflow
 ./bin/mise run ci:build       # consumer build
 ./bin/mise run ci:test        # consumer test
 ./bin/mise run ci:lint        # optional consumer lint
@@ -193,6 +196,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **Never append to JSON.** Writing `tool --version` onto a `.json` run manifest corrupts it; build one JSON object.
 - **Secrets in `run:` lines.** Prefer `env:` + `--password-stdin` over interpolating `secrets.*`.
 - **Shell permission splitting.** Reviewer allow-lists match per shell segment; `... | head` needs `head` allowed.
+- **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, release, and publish on GitHub.
 
 ---
 
@@ -207,6 +211,7 @@ Before modifying a subsystem, read its relevant documentation.
 | [`.agent/decisions/`](.agent/decisions/) | Authoritative ADRs (how and why). |
 | [`docs/security.md`](docs/security.md) | Detailed security requirements and trust model. |
 | [`docs/testing.md`](docs/testing.md) | Detailed testing strategy and fixtures. |
+| [`docs/local-workflow-testing.md`](docs/local-workflow-testing.md) | Local `act` dry-run and workflow testing limits. |
 | [`docs/technical-traps.md`](docs/technical-traps.md) | Detailed known traps and debugging notes. |
 | `docs/scopes/0*-*.md` (planned) | Per-scope technical specifications. |
 

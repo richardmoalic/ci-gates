@@ -19,6 +19,7 @@ when it should.
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
 | Portability | Locked install and identical tool inventory on `linux-x64`/`linux-arm64`, clean and warm cache | Every PR (matrix) |
+| Local workflow smoke | `act` dry-run and local quality run | Developer local (optional) |
 | Release E2E | Digest promotion, signing, attestation, consumer verification on a tag | Release candidate |
 
 ## 3. Unit tests
@@ -73,4 +74,12 @@ Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 - Never weaken, skip, or warn-ify a gate to make the suite pass; fix the gate or
   the fixture.
 
-Related ADRs: 0005, 0006.
+## 8. Local workflow smoke testing
+
+`act` gives optional local feedback on the self-CI workflow; it is not a test
+gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
+`./bin/mise run ci:local` for a Docker run. CodeQL, attestation, release, and
+publish stages remain GitHub-only. See
+[`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
+
+Related ADRs: 0005, 0006, 0008.
