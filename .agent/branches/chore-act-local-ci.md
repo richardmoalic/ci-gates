@@ -16,11 +16,12 @@ does not change required checks, CodeQL, attestation, release, or publish.
 - [x] Add `docs/local-workflow-testing.md` and update testing/traps docs
 - [x] Run `act -n` dry run and an actual local quality run
 - [x] Run `mise lock --check`, spelling, YAML, and actionlint checks
-- [ ] Push branch and open PR
+- [x] Push branch and open PR: https://github.com/richardmoalic/ci-gates/pull/3
 
 ## History snapshot
 
 - Base: `main` at `548d174` (`ci: add repository hygiene workflows and tooling (#2)`)
 - Branch: `chore/act-local-ci`
 - Local verification: `ci:local:list` and `ci:local:dry` pass; `ci:local` passes with the project-local act mise cache.
-- Status: ready to commit and push.
+- Remote checks: `quality` and `CodeQL` pass.
+- Status: ready for review and squash merge.
