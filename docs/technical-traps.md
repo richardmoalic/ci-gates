@@ -106,4 +106,14 @@ gate verdicts; never weaken a gate to work around a trap.
   supply-chain stages on GitHub, and never treat local success as required-check
   or trust evidence. See ADR-0008.
 
+## 14. Extension-based shell discovery misses extensionless scripts
+
+- **Symptom:** a shellcheck gate passes, but `bin/mise` or a script without a
+  `.sh` suffix is never checked.
+- **Cause:** discovery uses `*.sh` globs or editor language detection instead of
+  the file's shebang.
+- **Fix:** discover tracked files under `bin/` and `scripts/` by shell shebang
+  and pass them to `shellcheck`. ShellCheck uses the shebang, so an extension is
+  not required.
+
 Related ADRs: 0003, 0005, 0006, 0007, 0008.
