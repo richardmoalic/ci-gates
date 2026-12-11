@@ -19,10 +19,11 @@ Document the revised architecture before implementation:
 - [x] Update PRD, delivery/acceptance, security traceability, AGENTS, testing,
   local-workflow, and technical-traps references
 - [x] Run documentation checks
-- [ ] Push and open PR
+- [x] Push and open PR #5
 
 ## History snapshot
 
 - Base: `main` at `ef2e699` (`ci: add shellcheck gate for tracked shell scripts (#4)`)
 - Branch: `docs/architecture-realignment`
-- Status: documentation checks pass; ready to commit and open PR.
+- PR: [#5](https://github.com/richardmoalic/ci-gates/pull/5)
+- Status: docs checks pass; awaiting review and required checks.
