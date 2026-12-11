@@ -61,5 +61,16 @@ jobs:
         run: ./bin/mise exec -- typos --config _typos.toml
       - name: Lint YAML
         run: ./bin/mise exec -- yamlfmt -lint .github lefthook.yaml
+      - name: Lint shell scripts
+        run: |
+          set -euo pipefail
+
+          # Discover by shebang so extensionless wrappers such as bin/mise are covered.
+          shell_files="$(mktemp)"
+          trap 'rm -f "${shell_files}"' EXIT
+          git ls-files -z 'bin/*' 'scripts/**' |
+            xargs -0 grep -IlZE '^#![[:space:]]*([^[:space:]]*/)?(env[[:space:]]+(-S[[:space:]]+)?)?((ba|da|k)?sh)([[:space:]]|$)' > "${shell_files}"
+
+          xargs -0 ./bin/mise exec -- shellcheck < "${shell_files}"
       - name: Lint workflows
         run: ./bin/mise exec -- actionlint .github/workflows/*.yml

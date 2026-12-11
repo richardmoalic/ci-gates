@@ -8,7 +8,7 @@ __mise_bootstrap() {
     # supplies exactly this shape (MISE_DATA_DIR: ~/.local/share/mise).
     case $mise_data_dir in
       "~") mise_data_dir=$HOME ;;
-      "~/"*) mise_data_dir=$HOME/${mise_data_dir#\~/} ;;
+      "~"/*) mise_data_dir=$HOME/${mise_data_dir#\~/} ;;
     esac
     local cache_home="${XDG_CACHE_HOME:-$HOME/.cache}/mise"
     local mise_version="${MISE_VERSION:-2026.12.6}"

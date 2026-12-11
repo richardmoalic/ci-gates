@@ -16,6 +16,7 @@ when it should.
 | Layer | What | Runs |
 |---|---|---|
 | Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation | Every PR |
+| Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
 | Portability | Locked install and identical tool inventory on `linux-x64`/`linux-arm64`, clean and warm cache | Every PR (matrix) |
@@ -34,6 +35,9 @@ when it should.
 - Run manifest: exactly one valid JSON object; no appended text; stable keys.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
   named error rather than an opaque shell failure.
+- Shell lint: tracked files under `bin/` and `scripts/` are discovered by
+  shebang and checked with `shellcheck`; extensionless wrappers such as
+  `bin/mise` are included.
 
 Use table-driven tests with positive and negative fixtures for each script.
 
