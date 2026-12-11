@@ -1,0 +1,5 @@
+name: "ci-gates CodeQL"
+paths:
+  - .github/workflows
+queries:
+  - uses: security-and-quality

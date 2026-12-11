@@ -1,0 +1,65 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Check lockfile
+        run: ./bin/mise lock --check
+      - name: Configure git identity for commit lint
+        run: |
+          git config user.name "ci-gates"
+          git config user.email "ci-gates@users.noreply.github.com"
+      - name: Validate commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${BASE_SHA:-}" ] || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ]; then
+            commits="$(git rev-list --max-count=1 HEAD)"
+          else
+            commits="$(git rev-list "${BASE_SHA}..HEAD")"
+          fi
+
+          if [ -z "${commits}" ]; then
+            echo "No commits to validate."
+            exit 0
+          fi
+
+          exit_code=0
+          for sha in ${commits}; do
+            git log -1 --format=%B "${sha}" > /tmp/commit-message
+            if ! ./bin/mise exec -- cog verify --file /tmp/commit-message; then
+              echo "::error::Commit ${sha} does not follow Conventional Commits."
+              exit_code=1
+            fi
+          done
+
+          exit "${exit_code}"
+      - name: Check spelling
+        run: ./bin/mise exec -- typos --config _typos.toml
+      - name: Lint YAML
+        run: ./bin/mise exec -- yamlfmt -lint .github lefthook.yaml
+      - name: Lint workflows
+        run: ./bin/mise exec -- actionlint .github/workflows/*.yml
