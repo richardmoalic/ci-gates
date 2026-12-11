@@ -1,0 +1,117 @@
+# Security Requirements & Trust Model
+
+Detailed security requirements for `ci-gates`. This expands the summary in
+[`AGENTS.md`](../AGENTS.md) §5. The product scope is in [`docs/PRD.md`](PRD.md);
+authoritative decisions are in [`.agent/decisions/`](../.agent/decisions/).
+
+## 1. Trust model
+
+Security rests on two distinct trust levels. They must never be conflated.
+
+| Level | Who verifies | What it proves | Strength |
+|---|---|---|---|
+| In-run smoke verification (`verify` stage) | The pipeline itself | A signature/attestation was just produced and is readable | Smoke test only |
+| Independent consumer verification (`verify.yml`) | The consuming repository, with its own trust policy | The artifact came from the expected identity/workflow and matches its digest | Real trust path |
+
+The in-run `verify` stage catches broken signing configuration early. It is not
+evidence that an artifact is trustworthy; only independent verification with a
+pinned trust policy is. See ADR-0006.
+
+## 2. Assets and threats
+
+| Asset | Threat (STRIDE) | Control |
+|---|---|---|
+| Workflow definitions | Tampering | SHA-pinned actions; protected tags/branches; pin-lint gate |
+| Tool binaries | Tampering / spoofing | `mise` manifest + lockfile; provenance verification; no `curl \| sh` |
+| Consumer secrets | Information disclosure | Secret scanning; `env:` + `--password-stdin`; log redaction |
+| Built images | Tampering / repudiation | Immutable `sha-<short>` digest; signing + provenance |
+| Release artifacts | Elevation of privilege | Attestation on protected refs only; digest promotion, no rebuild |
+| Vulnerability verdict | Repudiation | Deterministic blocking gate; auditable VEX exemptions |
+
+## 3. Required controls
+
+### 3.1 Least privilege
+
+- Workflow root declares `permissions: {}`.
+- Each job grants only the scopes it needs (`contents`, `packages`,
+  `id-token`, `security-events`, etc.).
+- `actions/checkout` uses `persist-credentials: false`.
+- Every job sets `timeout-minutes`; `concurrency` cancels superseded PR runs.
+
+### 3.2 Immutable inputs
+
+- Third-party actions are pinned to a full commit SHA with a version comment
+  (plan: ≤ 5 glue actions per pipeline).
+- Images (base and tool) are referenced by `@sha256`, never by a floating tag.
+- `pin-lint` rejects floating action tags, `:latest`, undigested image
+  references, and `releases/latest` downloads. It fails the job, not warns.
+- `lock-check` fails when the manifest and `mise.lock` disagree.
+
+### 3.3 No unverified remote execution
+
+Tools are installed only through the committed `bin/mise` wrapper from the
+baseline manifest and lockfile. `curl | sh` and `wget | sh` are prohibited.
+Release jobs verify tool-download provenance where the distribution supports it.
+
+### 3.4 Secret scanning
+
+- Pushes: scan full history and fail immediately on a finding.
+- Pull requests: scan the commit range under review.
+- A finding is a blocking failure; there is no warn-only mode.
+
+### 3.5 SBOM and vulnerability gating
+
+- Generate SPDX **and** CycloneDX SBOMs for every built target.
+- Run the vulnerability scanner against the SBOM/image with an explicit policy:
+  - Blocking severities: default `high,critical` (configurable per consumer).
+  - `--ignore-unfixed` is applied deliberately and documented.
+  - Only valid, in-scope VEX statements exempt a finding.
+- Upload results as SARIF for code scanning.
+- A non-blocking ecosystem advisory scan may run as a secondary signal.
+
+### 3.6 VEX policy
+
+A VEX statement exempts a finding only when all of the following hold:
+
+1. The statement matches the scanner's vulnerability ID and the SBOM component.
+2. Its status is `not_affected` with a justification, or `fixed` **and** the
+   deployed component version is at or above the fixed version. `affected` and
+   `under_investigation` never exempt.
+3. It is not expired and applies to the product under test.
+
+Anything else fails the gate with an actionable message. Exemptions are recorded
+in the job summary so they are auditable.
+
+### 3.7 Secrets handling
+
+- Never interpolate `secrets.*` into a `run:` line by string substitution.
+- Pass secrets via `env:` or standard input (`--password-stdin`).
+- Redact logs; do not echo tokens, passwords, or full environment dumps.
+- Keep secrets out of artifacts, SBOMs, and the run manifest.
+
+### 3.8 Signing, attestation, and promotion
+
+- Sign and attest (SLSA/build provenance) only on protected branches and tags.
+- Push images as `sha-<short>`; promote by validating and re-tagging that
+  digest in the registry. Never rebuild during release.
+- Releases must be traceable to the tested, signed, attested digest.
+
+## 4. Verification and response
+
+- Consumers verify independently through `verify.yml` and their own trust
+  policy (expected identity, workflow, and digest).
+- On a failed gate: do not merge, do not release, and do not weaken the gate.
+- Rollback = revert the consumer pin to a prior immutable tag; rehearse it.
+
+## 5. Traceability
+
+| Requirement | Where enforced |
+|---|---|
+| NFR-1, NFR-4 (least privilege, no persisted credentials) | Workflow scaffolding, review checklist |
+| NFR-2, NFR-3 (SHA-pinned actions, digest images) | `pin-lint` gate |
+| FR PL-2 (secret scan) | `secret-scan` stage |
+| FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |
+| FR PL-7, PL-8 (signing, attestation, verify) | `attest` + `verify` stages |
+| FR PL-9 (digest promotion) | `publish`/`release` stages |
+
+Related ADRs: 0005, 0006, 0007.

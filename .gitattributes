@@ -1,0 +1,2 @@
+# Lockfile is generated: hide it from language stats but keep diffs reviewable
+mise.lock linguist-generated=true

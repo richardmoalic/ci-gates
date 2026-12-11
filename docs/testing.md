@@ -1,0 +1,76 @@
+# Testing Strategy
+
+Testing requirements for `ci-gates`. This expands the summary in
+[`AGENTS.md`](../AGENTS.md) §6. Scope is in [`docs/PRD.md`](PRD.md); acceptance
+scenarios are in [`docs/delivery-and-acceptance.md`](delivery-and-acceptance.md).
+
+## 1. Principle
+
+`ci-gates` is product code, so it is tested like product code: on every change,
+with positive **and** negative cases, on the architectures consumers use. A gate
+is not "done" until a failing fixture proves it fails when it should and passes
+when it should.
+
+## 2. Test layers
+
+| Layer | What | Runs |
+|---|---|---|
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation | Every PR |
+| Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
+| Negative security/policy | Inputs that must be rejected | Every PR |
+| Portability | Locked install and identical tool inventory on `linux-x64`/`linux-arm64`, clean and warm cache | Every PR (matrix) |
+| Release E2E | Digest promotion, signing, attestation, consumer verification on a tag | Release candidate |
+
+## 3. Unit tests
+
+- `pin-lint`:
+  - Pass: full-SHA actions, three-component tags, `@sha256` images.
+  - Fail: `@v1`-style floating tags, `:latest`, undigested images,
+    and `releases/latest`.
+- No unverified remote execution: reject `curl | sh` / `wget | sh` in workflow
+  and script fixtures (separate from pin-lint).
+- `lock-check`: manifest and lockfile in sync; fail on drift in either direction.
+- Run manifest: exactly one valid JSON object; no appended text; stable keys.
+- Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
+  named error rather than an opaque shell failure.
+
+Use table-driven tests with positive and negative fixtures for each script.
+
+## 4. Fixture consumer repos
+
+| Fixture | Shape | Proves |
+|---|---|---|
+| `app` | Non-container application (`image_name` empty) | Build/test pass; container/scan/attest/push steps skip cleanly |
+| `single-image` | One container image | Build → SBOM → scan → attest → promote digest |
+| `multi-image` | Matrix of images | Per-target build/scan/attest and digest outputs |
+| `negative-*` | Deliberately broken inputs | Each blocking gate fails for the right reason |
+
+Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
+`:latest`, unexempted HIGH/CRITICAL CVE, and invalid/expired VEX statement.
+
+## 5. Correctness dimensions
+
+- **Security correctness** — do the tools achieve their goal? Verify that the
+  vulnerability gate actually blocks, the secret scan actually fails, and a
+  valid VEX statement actually exempts (and an invalid one does not).
+- **Supply-chain integrity** — is the published image the one that was built,
+  tested, signed, and attested? Confirm digest promotion does not rebuild.
+
+## 6. Reproducibility and portability
+
+- The same locked tools resolve on `linux-x64` and `linux-arm64`.
+- Verify with a clean runner and a warm cache; the `ci-tools.json` inventory must
+  be identical in both.
+- Lockfile must include the platform set (`linux-x64`, `linux-arm64`, `macos-*`).
+  The `macos-*` entries support local developer reproducibility; CI verifies
+  `linux-x64` and `linux-arm64`.
+
+## 7. Regression policy
+
+- Every bug fix adds a regression test where practical.
+- A gate fix is complete only when a failing fixture shows the corrected
+  behavior.
+- Never weaken, skip, or warn-ify a gate to make the suite pass; fix the gate or
+  the fixture.
+
+Related ADRs: 0005, 0006.
