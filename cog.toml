@@ -1,0 +1,16 @@
+# Cocogitto configuration — Conventional Commits enforcement.
+# Validate history:   cog check
+# Install local hooks: cog install-hook --all
+
+[commit_types]
+build = { changelog_title = "Build System" }
+chore = { changelog_title = "Miscellaneous Chores" }
+ci = { changelog_title = "Continuous Integration" }
+docs = { changelog_title = "Documentation" }
+feat = { changelog_title = "Features" }
+fix = { changelog_title = "Bug Fixes" }
+perf = { changelog_title = "Performance" }
+refactor = { changelog_title = "Refactoring" }
+style = { changelog_title = "Styles" }
+test = { changelog_title = "Tests" }
+security = { changelog_title = "Security" }

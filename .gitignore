@@ -1,0 +1,6 @@
+# mise task-runner state
+.mise/
+
+# caches and build artifacts
+.cache/
+artifacts/

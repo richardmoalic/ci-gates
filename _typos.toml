@@ -1,0 +1,14 @@
+# typos configuration — https://github.com/crate-ci/typos
+# Run locally: typos --config _typos.toml
+
+[files]
+# Generated or vendored content is not authored prose.
+extend-exclude = [
+  ".git/",
+  "mise.lock",
+]
+
+[default]
+# Project vocabulary: tool names, acronyms, and domain terms that are
+# intentionally spelled as-is. Mapping a word to itself whitelists it.
+extend-words = { mise = "mise", hadolint = "hadolint", shellcheck = "shellcheck", shfmt = "shfmt", yamlfmt = "yamlfmt", lefthook = "lefthook", cocogitto = "cocogitto", sigstore = "sigstore", cosign = "cosign", cyclonedx = "cyclonedx", spdx = "spdx", sbom = "sbom", vex = "vex", slsa = "slsa", ghcr = "ghcr", semver = "semver", renovate = "renovate" }

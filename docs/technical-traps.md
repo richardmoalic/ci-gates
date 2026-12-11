@@ -1,0 +1,99 @@
+# Known Technical Traps
+
+Detailed notes for pitfalls that have caused incidents or near-misses. This
+expands the summary in [`AGENTS.md`](../AGENTS.md) §9.
+
+Each entry gives the symptom, the cause, and the fix. All fixes must preserve
+gate verdicts; never weaken a gate to work around a trap.
+
+## 1. Moving `@v1` tag vs immutable SHA
+
+- **Symptom:** consumers pin `@v1`, but the tag can be moved to different code.
+- **Cause:** a major tag is convenient semver but also a supply-chain target.
+- **Fix:** protect release tags, publish full SHAs, and document SHA pinning as
+  the stronger option. Never rewrite published tags.
+
+## 2. Digest promotion assumes a build
+
+- **Symptom:** release fails promoting `sha-<short>` because that digest does
+  not exist.
+- **Cause:** the release commit was not built — e.g. built on `develop` but
+  tagged on `main`.
+- **Fix:** build the exact release commit, or promote only digests that the
+  build stage produced for that commit. Never rebuild during release.
+
+## 3. VEX is not grep
+
+- **Symptom:** the vuln gate passes an unexempted CVE, or rejects a valid one.
+- **Cause:** exemption logic matches raw text instead of the scanner/SBOM model.
+- **Fix:** validate exemption semantics against real scanner and SBOM output;
+  require matching ID, component, status, and expiry; cover with positive and
+  negative fixtures.
+
+## 4. Multi-arch lockfile gaps
+
+- **Symptom:** installs succeed on `linux-x64` but fail or drift on `arm64` or
+  macOS.
+- **Cause:** `mise.lock` was generated for only one platform.
+- **Fix:** regenerate the lockfile for the full platform set (`linux-x64`,
+  `linux-arm64`, `macos-*`); verify both architectures in CI before merging.
+
+## 5. Tools missing from `mise` registries
+
+- **Symptom:** a required tool cannot be resolved through `mise`.
+- **Cause:** registry coverage gaps.
+- **Fix:** use a checksum/signature-verified fallback only as a last resort, and
+  record it in the manifest. Never fall back to an unverified download.
+
+## 6. `pin-lint` regex pitfalls
+
+- **Symptom:** a floating `@vN` slips through the pin gate.
+- **Cause:** a `grep -v` allow-list excludes lines instead of validating them.
+- **Fix:** require a full three-component tag or an explicit, tested allow-list;
+  add negative fixtures for every floating form.
+
+## 7. Appending to JSON
+
+- **Symptom:** the run manifest (`ci-tools.json`) is corrupt or unparsable.
+- **Cause:** writing `tool --version` output onto an existing `.json` file.
+- **Fix:** build one JSON object (e.g. with `jq`) and write it once; validate it
+  in a unit test.
+
+## 8. Secrets in `run:` lines
+
+- **Symptom:** a secret is exposed in logs or process arguments.
+- **Cause:** interpolating `secrets.*` directly into a shell command.
+- **Fix:** pass via `env:` and `--password-stdin`; redact logs; never echo
+  tokens or full environments.
+
+## 9. Shell permission splitting
+
+- **Symptom:** an approved command is denied, or an unapproved one runs.
+- **Cause:** reviewer allow-lists match per shell segment, so pipelines add
+  commands (e.g. `... | head` needs `head` allowed too).
+- **Fix:** keep commands simple, account for every segment, and review the full
+  command, not just the first token.
+
+## 10. Cache restore trust
+
+- **Symptom:** a restored cache contains a different binary than the lockfile.
+- **Cause:** trusting cache contents by key alone.
+- **Fix:** key caches by lockfile hash and re-verify downloads on restore.
+
+## 11. Timeouts and concurrency
+
+- **Symptom:** stuck jobs or pile-ups on a busy ref.
+- **Cause:** missing per-job timeouts or ref-scoped concurrency.
+- **Fix:** set `timeout-minutes` per job and use ref-scoped `concurrency` so
+  superseded PR runs cancel.
+
+## 12. Overriding the mise bootstrap pin
+
+- **Symptom:** `bin/mise` installs a mise release the repository did not pin.
+- **Cause:** setting `MISE_VERSION` to a release other than the wrapper's
+  committed default, bypassing the reviewed pin.
+- **Fix:** leave `MISE_VERSION` unset in CI; the wrapper defaults to its pinned
+  version and passes it to the installer. Review wrapper changes when
+  regenerating with `mise generate install-script`.
+
+Related ADRs: 0003, 0005, 0006, 0007.

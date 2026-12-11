@@ -1,0 +1,7 @@
+# Root config for the ci-gates repository.
+# Shared baseline tools come from mise/ci.toml (ADR-0003, ADR-0004).
+include = ["./mise/ci.toml"]
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
