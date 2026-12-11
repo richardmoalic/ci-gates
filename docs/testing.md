@@ -82,8 +82,8 @@ Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 
 `act` gives optional local feedback on the self-CI workflow; it is not a test
 gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
-`./bin/mise run ci:local` for a Docker run. CodeQL, attestation, release, and
-publish stages remain GitHub-only. See
+`./bin/mise run ci:local` for a Docker run. CodeQL, attestation, publish, and
+platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0005, 0006, 0008.
+Related ADRs: 0005, 0006, 0008, 0009.
