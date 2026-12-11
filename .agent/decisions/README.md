@@ -17,6 +17,7 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | [0005](0005-immutability-and-digest-promotion.md) | Immutability gate and immutable digest promotion | Accepted |
 | [0006](0006-two-level-trust-boundary.md) | Two-level trust boundary | Accepted |
 | [0007](0007-trunk-based-least-privilege.md) | Trunk-based branching and least-privilege defaults | Accepted |
+| [0008](0008-local-workflow-testing-with-act.md) | Local workflow testing with act | Accepted |
 
 ## Open product decisions
 

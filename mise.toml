@@ -2,6 +2,29 @@
 # Shared baseline tools come from mise/ci.toml (ADR-0003, ADR-0004).
 include = ["./mise/ci.toml"]
 
+# Developer-only local workflow runner (ADR-0008); not part of the shared baseline.
+[tools]
+act = "0.2.99"
+
 [settings]
 lockfile = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
+
+[tasks."ci:local:list"]
+description = "List jobs in the self-CI workflow that act can run locally"
+run = "act -l -W .github/workflows/ci.yml"
+
+[tasks."ci:local:dry"]
+description = "Dry-run the self-CI workflow locally with act (no step execution)"
+run = "act -n pull_request -W .github/workflows/ci.yml"
+
+[tasks."ci:local"]
+description = "Run the self-CI quality workflow locally with act"
+run = '''
+set -eu
+root="$(git rev-parse --show-toplevel)"
+mkdir -p "$root/.cache/act/mise"
+act pull_request -W .github/workflows/ci.yml \
+  --env MISE_DATA_DIR=/root/.local/share/mise \
+  --container-options "--volume $root/.cache/act/mise:/root/.local/share/mise"
+'''
