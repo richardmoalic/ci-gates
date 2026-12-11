@@ -16,11 +16,12 @@ reusable consumer pipeline or the gate scripts (`pin-lint`, `lock-check`,
 - [x] Add `cocogitto` and `lefthook` to the baseline manifest
 - [x] Regenerate `mise.lock`
 - [x] Run local checks (`lock --check`, spelling, YAML, actionlint)
-- [ ] Push branch and open PR
-- [ ] Add exact workflow check names to the remote ruleset after first run
+- [x] Push branch and open PR: https://github.com/richardmoalic/ci-gates/pull/2
+- [x] Add exact workflow check names (`quality`, `CodeQL`) to the remote ruleset after first run
 
 ## History snapshot
 
 - Base: `main` at `340e917` (`chore: bootstrap ci-gates configuration and documentation (#1)`)
 - Branch: `chore/github-hygiene`
-- Status: implementation in progress, based directly on the merged bootstrap.
+- Remote checks: `quality` and `CodeQL` pass; both are required in the `main` ruleset.
+- Status: ready for review and squash merge.
