@@ -53,4 +53,5 @@ Passing locally:
 - PR: [#7](https://github.com/richardmoalic/ci-gates/pull/7)
 - Local verification: all checks above pass; staged and full-history secret scans
   report no leaks.
-- Status: awaiting required checks and review.
+- Remote checks: `quality` and `CodeQL` pass.
+- Status: awaiting review and merge.
