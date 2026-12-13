@@ -41,6 +41,8 @@ when it should.
   gitleaks is unavailable. The local hook passes `--staged`; CI scans full
   history on pushes and the PR commit range on pull requests. Both call the same
   `secret-scan` task.
+- Lefthook delegation: every pre-commit and commit-msg command must invoke a
+  `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
   named error rather than an opaque shell failure; optional capabilities are
   emitted as outputs.
