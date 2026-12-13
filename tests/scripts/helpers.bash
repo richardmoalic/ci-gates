@@ -22,6 +22,11 @@ add_all() {
 	git -C "$REPO" add .
 }
 
+commit_all() {
+	git -C "$REPO" add .
+	git -C "$REPO" commit -q -m "fixture"
+}
+
 make_fake_mise() {
 	local subcommand="$1"
 	local payload="$2"

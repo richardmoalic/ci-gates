@@ -26,6 +26,16 @@ jobs:
         run: ./bin/mise install --locked
       - name: Check lockfile
         run: ./bin/mise lock --check
+      - name: Scan for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            ./bin/mise run secret-scan -- --log-opts="${BASE_SHA}..${HEAD_SHA}"
+          else
+            ./bin/mise run secret-scan
+          fi
       - name: Lint action and image pins
         run: ./bin/mise run pin-lint
       - name: Lint remote execution

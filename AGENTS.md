@@ -94,7 +94,7 @@ mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
 .github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
-scripts/                 pin-lint, remote-exec-lint, contract-check, run-manifest; optional VEX
+scripts/                 pin-lint, remote-exec-lint, secret-scan, contract-check, run-manifest; optional VEX
 docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
@@ -142,7 +142,8 @@ Related ADRs: 0005, 0006, 0007.
 
 Every significant feature includes tests. Full strategy: [`docs/testing.md`](docs/testing.md).
 
-- Unit-test gate scripts (pin-lint, lock-check, run manifest) with positive and negative fixtures.
+- Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan) with positive and negative fixtures.
+- The same `secret-scan` task backs the local hook (staged) and CI (full history or PR range); a fixture secret must fail both modes.
 - Lint tracked shell scripts with `shellcheck`; discover them by shebang so extensionless wrappers are covered.
 - Self-test on every change using fixture consumer repos (app, single-image, multi-image, negatives).
 - Add a regression test for every bug fix where practical.
@@ -183,6 +184,7 @@ Commands are `mise` tasks run through the committed wrapper. (Greenfield: intend
 ./bin/mise run ci:lint        # optional consumer lint
 ./bin/mise run pin-lint       # reject floating tags / :latest / undigested refs
 ./bin/mise run remote-exec-lint # reject curl/wget piped into a shell
+./bin/mise run secret-scan    # scan full history for secrets; pass --staged locally
 ./bin/mise run run-manifest   # write ci-tools.json
 ./bin/mise run test:scripts   # unit-test gate scripts with bats
 ./bin/mise run lock-check     # manifest <-> mise.lock sync
@@ -203,6 +205,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **pin-lint regex traps.** A `grep -v` allow-list can silently pass floating `@vN`; require a three-component tag or explicit allow-list.
 - **Never append to JSON.** Writing `tool --version` onto a `.json` run manifest corrupts it; build one JSON object.
 - **Secrets in `run:` lines.** Prefer `env:` + `--password-stdin` over interpolating `secrets.*`.
+- **Gitleaks staged scans are not history scans.** `--staged` only covers the index; CI must scan full history or the PR commit range, and output must stay redacted.
 - **Shell permission splitting.** Reviewer allow-lists match per shell segment; `... | head` needs `head` allowed.
 - **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, publish, and platform self-release on GitHub.
 - **Release-please is not a pipeline stage.** Keep platform self-release separate; never impose release-please on consumers.

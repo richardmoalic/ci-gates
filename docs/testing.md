@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
@@ -35,6 +35,12 @@ when it should.
   script fixtures (separate from pin-lint).
 - `lock-check`: manifest and lockfile in sync; fail on drift in either direction.
 - Run manifest: exactly one valid JSON object; no appended text; stable keys.
+- `secret-scan`: the canonical gitleaks wrapper fails on a fixture secret in
+  both staged and committed-history modes, passes on a clean repository,
+  propagates the gitleaks exit code, and fails with an actionable error when
+  gitleaks is unavailable. The local hook passes `--staged`; CI scans full
+  history on pushes and the PR commit range on pull requests. Both call the same
+  `secret-scan` task.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
   named error rather than an opaque shell failure; optional capabilities are
   emitted as outputs.

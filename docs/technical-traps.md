@@ -127,4 +127,15 @@ gate verdicts; never weaken a gate to work around a trap.
   separate platform-only workflow. Consumers own application versioning and
   release. See ADR-0009.
 
+## 16. Gitleaks staged scans are not history scans
+
+- **Symptom:** the pre-commit hook passes, but CI finds a secret that is already
+  committed.
+- **Cause:** `gitleaks git --staged` scans only the index; it cannot see earlier
+  commits, and hooks can be bypassed with `--no-verify`.
+- **Fix:** treat the staged scan as fast local feedback, not the gate. The same
+  `mise run secret-scan` task runs in CI with full history on pushes and the
+  `base..head` commit range on pull requests. Keep `--redact` enabled so findings
+  never print the secret value.
+
 Related ADRs: 0003, 0005, 0006, 0007, 0008, 0009.

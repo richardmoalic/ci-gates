@@ -73,6 +73,7 @@ bin/mise                # implemented: committed wrapper
 scripts/
   pin-lint.sh           # implemented: action/image/release pin gate
   remote-exec-lint.sh   # implemented: reject curl/wget piped into a shell
+  secret-scan.sh        # implemented: gitleaks wrapper for staged/history scans
   contract-check.sh     # implemented: validate required ci:* tasks
   run-manifest.sh       # implemented: write ci-tools.json
   vex-gate.sh           # planned only if VEX matching is non-trivial
@@ -92,6 +93,11 @@ gates separately from the quality workflow.
 Platform scripts are not copied into consumer repositories. Reusable stage
 workflows must run them from a `ci-gates` checkout at the pinned ref, while the
 consumer's committed `bin/mise` provides the locked tools.
+
+Canonical check commands live in `mise` tasks and their scripts. `lefthook`
+and CI are triggers for those commands, not separate definitions; the
+secret-scan task is the first migrated check and the remaining hook commands
+follow the same pattern incrementally.
 
 ## 4. Consumer contract
 
@@ -131,7 +137,7 @@ workflow outside the platform pipeline.
 | `mise` substrate, wrapper, lockfile | Implemented |
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
-| `pin-lint`, remote-exec lint, contract check, run manifest | Implemented |
+| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan | Implemented |
 | `pipeline.yml` and seven stage workflows | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |

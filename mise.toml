@@ -37,6 +37,10 @@ run = "bash scripts/pin-lint.sh"
 description = "Reject unverified curl/wget piped into a shell"
 run = "bash scripts/remote-exec-lint.sh"
 
+[tasks.secret-scan]
+description = "Scan git history or staged changes for secrets"
+run = "bash scripts/secret-scan.sh"
+
 [tasks.run-manifest]
 description = "Write ci-tools.json with the active locked tool inventory"
 run = "bash scripts/run-manifest.sh"
