@@ -22,7 +22,7 @@ underlying tools.
 - [x] Add a lefthook delegation test
 - [x] Update architecture/testing docs and AGENTS if needed
 - [x] Run full local checks
-- [ ] Commit, push, and open PR
+- [x] Commit, push, and open PR
 
 ## Checks
 
@@ -39,3 +39,13 @@ Passing locally:
 
 - Add `pipeline.yml` and the modular stage workflows.
 - Add fixture consumers and negative end-to-end gates.
+
+## History snapshot
+
+- Base: `main` at `2a9b4c7` (`feat: add secret scan gate (#7)`)
+- Branch: `chore/lefthook-mise-delegation`
+- Commit: `9ed757d` (`chore: delegate lefthook checks to mise tasks`)
+- PR: [#8](https://github.com/richardmoalic/ci-gates/pull/8)
+- Local verification: all checks above pass; staged and full-history secret
+  scans report no leaks.
+- Status: awaiting required checks and review.
