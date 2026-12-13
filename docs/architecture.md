@@ -71,7 +71,10 @@ mise/ci.toml            # implemented: baseline tool manifest
 mise.lock               # implemented: multi-arch lockfile
 bin/mise                # implemented: committed wrapper
 scripts/
-  pin-lint.sh           # planned: pin/policy gate
+  pin-lint.sh           # implemented: action/image/release pin gate
+  remote-exec-lint.sh   # implemented: reject curl/wget piped into a shell
+  contract-check.sh     # implemented: validate required ci:* tasks
+  run-manifest.sh       # implemented: write ci-tools.json
   vex-gate.sh           # planned only if VEX matching is non-trivial
 docs/
   architecture.md       # this document
@@ -85,6 +88,10 @@ docs/
 `ci.yml` is the platform's own quality workflow, not the consumer
 `pipeline.yml`. `self-test.yml` will exercise fixture consumers and negative
 gates separately from the quality workflow.
+
+Platform scripts are not copied into consumer repositories. Reusable stage
+workflows must run them from a `ci-gates` checkout at the pinned ref, while the
+consumer's committed `bin/mise` provides the locked tools.
 
 ## 4. Consumer contract
 
@@ -124,9 +131,10 @@ workflow outside the platform pipeline.
 | `mise` substrate, wrapper, lockfile | Implemented |
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
+| `pin-lint`, remote-exec lint, contract check, run manifest | Implemented |
 | `pipeline.yml` and seven stage workflows | Planned |
-| `pin-lint`, `self-test`, fixture consumers | Planned |
-| Consumer onboarding/contract | Documented as draft |
+| `self-test`, fixture consumers | Planned |
+| Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
 | Consumer verification guide | Planned |
 

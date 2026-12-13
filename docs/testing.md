@@ -26,20 +26,24 @@ when it should.
 ## 3. Unit tests
 
 - `pin-lint`:
-  - Pass: full-SHA actions, three-component tags, `@sha256` images.
-  - Fail: `@v1`-style floating tags, `:latest`, undigested images,
-    and `releases/latest`.
-- No unverified remote execution: reject `curl | sh` / `wget | sh` in workflow
-  and script fixtures (separate from pin-lint).
+  - Pass: full-SHA actions, protected semver reusable workflow tags, and
+    `@sha256` images.
+  - Fail: action tags or branch refs, `:latest`, undigested images, and
+    `releases/latest`.
+- No unverified remote execution: `remote-exec-lint` rejects `curl | sh`,
+  `wget | bash`, and shell process substitution from a download in workflow and
+  script fixtures (separate from pin-lint).
 - `lock-check`: manifest and lockfile in sync; fail on drift in either direction.
 - Run manifest: exactly one valid JSON object; no appended text; stable keys.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
-  named error rather than an opaque shell failure.
+  named error rather than an opaque shell failure; optional capabilities are
+  emitted as outputs.
 - Shell lint: tracked files under `bin/` and `scripts/` are discovered by
   shebang and checked with `shellcheck`; extensionless wrappers such as
   `bin/mise` are included.
 
-Use table-driven tests with positive and negative fixtures for each script.
+Use table-driven tests with positive and negative fixtures for each script. Run
+them with `./bin/mise run test:scripts`.
 
 ## 4. Fixture consumer repos
 

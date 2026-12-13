@@ -49,8 +49,9 @@ gate verdicts; never weaken a gate to work around a trap.
 
 - **Symptom:** a floating `@vN` slips through the pin gate.
 - **Cause:** a `grep -v` allow-list excludes lines instead of validating them.
-- **Fix:** require a full three-component tag or an explicit, tested allow-list;
-  add negative fixtures for every floating form.
+- **Fix:** actions require a full commit SHA; reusable workflows may use a
+  protected major or three-component semver tag. Add negative fixtures for every
+  floating form and never let a `grep -v` path bypass validation.
 
 ## 7. Appending to JSON
 
