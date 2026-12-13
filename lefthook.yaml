@@ -1,9 +1,12 @@
 # Lefthook — git hooks for this repository.
 # Install hooks: lefthook install
 # Run manually:  lefthook run pre-commit
+# Check commands live in mise.toml; lefthook only routes git events.
 pre-commit:
   parallel: true
   commands:
+    gitleaks:
+      run: ./bin/mise run secret-scan -- --staged
     hadolint:
       glob: "{Dockerfile*,**/Dockerfile*}"
       run: hadolint {staged_files}
