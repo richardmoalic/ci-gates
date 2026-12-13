@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Status | Draft for review |
-| Version | 2.0 |
-| Date | 2026-12-10 |
+| Version | 2.1 |
+| Date | 2026-12-11 |
 | Target Release | `ci-gates` v1.0.0 |
 | How & Why (decisions) | [`.agent/decisions/`](../.agent/decisions/) |
 
@@ -59,7 +59,7 @@ Priority: **M** = Must (v1.0.0) · **S** = Should (v1.x) · **C** = Could (futur
 
 **Platform & reuse**
 - **FR-1 (M).** One reusable entry workflow covers PRs, protected-branch pushes, and release events.
-- **FR-2 (M).** Each stage (`quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `release`, `publish`) is independently callable.
+- **FR-2 (M).** Each stage (`quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `publish`) is independently callable. Platform self-release is separate from the consumer pipeline.
 - **FR-3 (M).** Semver release tags (`v1.x.y`) plus a moving major tag (`@v1`); breaking changes only in a new major.
 - **FR-4 (M).** Support non-container, single-container, and multi-image repos via inputs, without branching on language.
 - **FR-5 (M).** One trunk-based lifecycle across PRs, protected `main`, and release tags.
@@ -87,7 +87,7 @@ Priority: **M** = Must (v1.0.0) · **S** = Should (v1.x) · **C** = Could (futur
 - **VR-7 (S).** Propagate baseline releases to consumer PRs within 24 h via a dependency dashboard.
 
 **Pipeline stages & gates**
-- **PL-1 (M).** Strict order: quality/commit hygiene → secret scan → build/test → SBOM + vuln/VEX → sign/attest → smoke verify → release/publish.
+- **PL-1 (M).** Strict order: quality/commit hygiene → secret scan → build/test → SBOM + vuln/VEX → sign/attest → smoke verify → publish (digest promotion).
 - **PL-2 (M).** Secret-scan full history on pushes and the commit range on PRs; fail immediately.
 - **PL-3 (M).** Delegate build/test/packaging to consumer tasks (`ci:build`, `ci:test`, …); no language-specific commands in the platform.
 - **PL-4 (M).** Generate SBOMs in SPDX and CycloneDX for built targets.
@@ -96,13 +96,13 @@ Priority: **M** = Must (v1.0.0) · **S** = Should (v1.x) · **C** = Could (futur
 - **PL-7 (M).** Sign and attest (SLSA/build provenance) only on protected branches and tags.
 - **PL-8 (M).** In-run smoke verify plus an independent consumer verification workflow and trust policy.
 - **PL-9 (M).** Push containers as `sha-<short>`; promote by validating/re-tagging that digest in-registry, no cross-run artifacts.
-- **PL-10 (M).** Automated semver, changelog, and release creation on the default branch.
+- **PL-10 (M).** Release the platform itself with signed semver tags and a changelog generated from Conventional Commits. Release automation is platform-only and optional; consumer application release management is out of scope.
 - **PL-11 (S).** Upload run artifacts (`always`) with bounded retention.
 
 **Consumer contract & onboarding**
 - **CB-1 (M).** Versioned contract covering `ci:*` tasks, injected env vars, inputs/outputs, and required permissions/secrets.
 - **CB-2 (M).** Validate the contract early; name the exact missing task/variable/config, never opaque shell errors.
-- **CB-3 (M).** Docs: Contract, 30-minute Onboarding, Consumer Verification, VEX Exemption workflow.
+- **CB-3 (M).** Docs: consumer onboarding and contract, Consumer Verification, and VEX Exemption workflow. The contract lives in [`docs/onboarding.md`](onboarding.md); no standalone `CONTRACT.md` is required.
 - **CB-4 (M).** Onboard with a thin workflow, baseline-including `mise.toml`, committed wrapper, and generated lockfile.
 
 ## 4. Non-Goals / Out of Scope
@@ -112,6 +112,7 @@ Priority: **M** = Must (v1.0.0) · **S** = Should (v1.x) · **C** = Could (futur
 - A custom web dashboard, developer portal, or self-service UI.
 - Multi-cloud runner infrastructure or custom VM orchestration.
 - Fully air-gapped / offline runners in v1.0.0 (packaging must not preclude future support).
+- Consumer application versioning and release management, including release-please or language-specific release tooling.
 - Post-v1.0.0 enhancements: automated rollback, local dry-run CLI, flaky-test retry, license scanning, FinOps, audit-log export.
 
-Related: ADRs — [`.agent/decisions/`](../.agent/decisions/) · Delivery, acceptance & NFRs — [`delivery-and-acceptance.md`](delivery-and-acceptance.md) · Scope specs — `docs/scopes/0*-*.md`
+Related: ADRs — [`.agent/decisions/`](../.agent/decisions/) · Architecture — [`architecture.md`](architecture.md) · Consumer onboarding/contract — [`onboarding.md`](onboarding.md) · Delivery, acceptance & NFRs — [`delivery-and-acceptance.md`](delivery-and-acceptance.md) · Scope specs — `docs/scopes/0*-*.md`

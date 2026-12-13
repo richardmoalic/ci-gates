@@ -116,4 +116,14 @@ gate verdicts; never weaken a gate to work around a trap.
   and pass them to `shellcheck`. ShellCheck uses the shebang, so an extension is
   not required.
 
-Related ADRs: 0003, 0005, 0006, 0007, 0008.
+## 15. Release-please is not a consumer pipeline stage
+
+- **Symptom:** the reusable pipeline inherits release-please, Conventional
+  Commits, and a release configuration for every consumer.
+- **Cause:** conflating the platform's own release lifecycle with consumer
+  application release.
+- **Fix:** end the shared pipeline at `publish`; keep platform self-release in a
+  separate platform-only workflow. Consumers own application versioning and
+  release. See ADR-0009.
+
+Related ADRs: 0003, 0005, 0006, 0007, 0008, 0009.

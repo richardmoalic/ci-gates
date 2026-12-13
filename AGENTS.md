@@ -40,6 +40,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0006 | Two-level trust boundary |
 | 0007 | Trunk-based branching and least-privilege defaults |
 | 0008 | Local workflow testing with act |
+| 0009 | Separate platform release from the consumer pipeline |
 
 ---
 
@@ -53,6 +54,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 - **Registry:** OCI containers (GHCR) by `@sha256` digest; `crane` for in-registry promotion.
 - **Security tooling:** SBOM (SPDX + CycloneDX), vulnerability + advisory scanners, VEX policy, `cosign`/Sigstore signing, SLSA/build provenance.
 - **Automation:** Renovate for all versioned surfaces.
+- **Release automation:** platform-only and optional; consumers own application release. Release-please is not a consumer pipeline stage.
 - **No application runtime is baked in;** consumers provide runtimes and `ci:*` tasks.
 
 Related ADRs: 0003, 0004.
@@ -66,19 +68,20 @@ Related ADRs: 0003, 0004.
 ```text
 consumer .github/workflows/ci.yml (thin, @v1)
   -> pipeline.yml (entry; fixed stage order)
-     quality -> secret-scan -> build -> scan -> attest -> verify -> release -> publish
+     quality -> secret-scan -> build -> scan -> attest -> verify -> publish
 ```
 
 - **quality:** commit hygiene, lint, pin-lint, lock-check, contract check.
 - **secret-scan:** full history; fail fast. **build:** `ci:build`/`ci:test`, optional container -> `sha-<short>`.
 - **scan:** SBOM (SPDX+CycloneDX), vuln gate + VEX, SARIF. **attest:** sign digest + provenance (protected refs only).
-- **verify:** in-run smoke check. **release:** semver + changelog. **publish:** validate + re-tag digest, no rebuild.
+- **verify:** in-run smoke check. **publish:** validate + re-tag digest, no rebuild.
 
 Every job installs locked tools first: `./bin/mise install --locked`.
 
 ### Architectural boundaries
 
 - **Platform vs consumer:** platform owns stages/gates/tooling; consumers own `ci:*` logic and language runtimes.
+- **Platform release vs consumer release:** platform self-release is a separate platform-only workflow; consumers own application versioning and release. The shared pipeline ends at `publish` (ADR-0009).
 - **Build vs verification identity:** attestation runs in the build/release identity; independent verification uses a separate consumer workflow + trust policy.
 - **Tool substrate vs workflows:** versions live only in the manifest/lockfile; workflows reference tools, never pin them inline.
 - **Registry vs artifacts:** releases promote digests in the registry; cross-run artifact downloads are not a coupling mechanism.
@@ -90,13 +93,13 @@ bin/mise                 committed wrapper + pinned mise version
 mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
-.github/workflows/       reusable stage workflows + entry pipeline.yml
-scripts/                 pin-lint, lock-check, run-manifest glue
-docs/                    PRD, delivery/acceptance, security, testing, traps
+.github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
+scripts/                 pin-lint; optional VEX and run-manifest glue
+docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
 
-Related ADRs: 0001, 0002, 0005, 0006.
+Related ADRs: 0001, 0002, 0005, 0006, 0009.
 
 ---
 
@@ -155,10 +158,11 @@ Related ADRs: 0005, 0006.
 
 ## 7. Project Constraints and Architectural Decisions
 
-- GitHub Actions is the only execution engine; attestation/release use GitHub-native primitives.
+- GitHub Actions is the only execution engine; attestation and platform self-release use GitHub-native primitives.
 - Tools resolve only through the `mise` baseline manifest + multi-arch lockfile.
 - The consumer interface stays ~30 lines of YAML.
 - Releases promote immutable digests; no rebuilds, no cross-run artifact coupling.
+- Platform self-release is separate from the consumer pipeline; consumer application release is out of scope.
 - Cloud runner platforms and air-gapped operation are out of scope for v1.0.0.
 
 See [`.agent/decisions/`](.agent/decisions/) for authoritative records and [`docs/PRD.md`](docs/PRD.md) for product scope.
@@ -197,7 +201,8 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **Never append to JSON.** Writing `tool --version` onto a `.json` run manifest corrupts it; build one JSON object.
 - **Secrets in `run:` lines.** Prefer `env:` + `--password-stdin` over interpolating `secrets.*`.
 - **Shell permission splitting.** Reviewer allow-lists match per shell segment; `... | head` needs `head` allowed.
-- **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, release, and publish on GitHub.
+- **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, publish, and platform self-release on GitHub.
+- **Release-please is not a pipeline stage.** Keep platform self-release separate; never impose release-please on consumers.
 
 ---
 
@@ -208,6 +213,8 @@ Before modifying a subsystem, read its relevant documentation.
 | Document | Purpose |
 |---|---|
 | [`docs/PRD.md`](docs/PRD.md) | Product scope: problem, goals/metrics, requirements, non-goals. |
+| [`docs/architecture.md`](docs/architecture.md) | Implementation-level architecture, status, and boundaries. |
+| [`docs/onboarding.md`](docs/onboarding.md) | Consumer contract, required tasks, and onboarding shape. |
 | [`docs/delivery-and-acceptance.md`](docs/delivery-and-acceptance.md) | Milestones, Definition of Done, validation scenarios, NFRs. |
 | [`.agent/decisions/`](.agent/decisions/) | Authoritative ADRs (how and why). |
 | [`docs/security.md`](docs/security.md) | Detailed security requirements and trust model. |

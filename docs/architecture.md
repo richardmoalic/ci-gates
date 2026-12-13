@@ -1,0 +1,140 @@
+# Architecture
+
+Implementation-level architecture for `ci-gates`. ADRs in
+[`.agent/decisions/`](../.agent/decisions/) remain authoritative for decisions;
+this document describes the intended repository and pipeline shape and marks
+what is implemented versus planned.
+
+## 1. Boundaries
+
+`ci-gates` owns shared delivery controls:
+
+- repository hygiene and policy gates;
+- secret scanning;
+- generic build/test orchestration through consumer tasks;
+- SBOM generation, vulnerability/VEX gating, and SARIF;
+- signing, provenance, and in-run smoke verification;
+- immutable digest promotion;
+- consumer verification guidance and platform self-testing.
+
+Consumers own language runtimes and:
+
+- `ci:build`, `ci:test`, and optional `ci:lint`, `ci:package`,
+  `ci:scan-target`;
+- application versioning and release management;
+- their own independent verification trust policy.
+
+The platform release lifecycle is separate from the consumer pipeline. See
+ADR-0009.
+
+## 2. Pipeline stages
+
+The reusable consumer pipeline has seven stages in fixed order:
+
+```text
+quality -> secret-scan -> build -> scan -> attest -> verify -> publish
+```
+
+| Stage | Responsibility |
+|---|---|
+| `quality` | commit hygiene, lint, pin-lint, lock-check, contract check |
+| `secret-scan` | full-history scan; fail fast |
+| `build` | consumer `ci:build` / `ci:test`; optional container produces `sha-<short>` |
+| `scan` | SPDX + CycloneDX SBOM, vulnerability + VEX gate, SARIF |
+| `attest` | sign the digest and create provenance on protected refs |
+| `verify` | in-run smoke verification; consumer verification uses a separate trust policy |
+| `publish` | validate and re-tag the built digest; no rebuild |
+
+There is no shared `release` stage. Consumer application release is outside the
+platform pipeline. Platform self-release is a separate workflow that produces
+signed semver tags and `@v1`; release-please is optional and platform-only
+(ADR-0009).
+
+## 3. Repository shape
+
+```text
+.github/workflows/
+  pipeline.yml          # planned: consumer entry point
+  quality.yml           # planned: internal stage
+  secret-scan.yml       # planned: internal stage
+  build.yml             # planned: internal stage
+  scan.yml              # planned: internal stage
+  attest.yml            # planned: internal stage
+  verify.yml            # planned: in-run and consumer verification
+  publish.yml           # planned: immutable digest promotion
+  ci.yml                # implemented: platform self-CI quality
+  codeql.yml            # implemented: platform CodeQL
+  self-test.yml         # planned: fixture E2E and negative gates
+  release-please.yml    # optional platform-only release automation
+.github/actions/setup/action.yml  # optional composite: locked mise install
+mise/ci.toml            # implemented: baseline tool manifest
+mise.lock               # implemented: multi-arch lockfile
+bin/mise                # implemented: committed wrapper
+scripts/
+  pin-lint.sh           # planned: pin/policy gate
+  vex-gate.sh           # planned only if VEX matching is non-trivial
+docs/
+  architecture.md       # this document
+  onboarding.md         # consumer contract and onboarding
+  security.md
+  testing.md
+  technical-traps.md
+.agent/decisions/       # authoritative ADRs
+```
+
+`ci.yml` is the platform's own quality workflow, not the consumer
+`pipeline.yml`. `self-test.yml` will exercise fixture consumers and negative
+gates separately from the quality workflow.
+
+## 4. Consumer contract
+
+The contract is public API but is not a standalone `CONTRACT.md`. It is
+documented in [`docs/onboarding.md`](onboarding.md) and encoded in the pipeline
+inputs, required `ci:*` tasks, and early contract validation in `quality`.
+
+Consumers provide:
+
+```text
+.github/workflows/ci.yml   # calls pipeline.yml@v1
+mise.toml                  # includes baseline + language tools + ci:* tasks
+mise.lock                  # locked tool set
+bin/mise                   # same committed wrapper
+src/...
+```
+
+No `ci:release` task is required in v1. Consumers may add their own release
+workflow outside the platform pipeline.
+
+## 5. Optional components
+
+- `.github/actions/setup/action.yml` is optional. It is a first-party composite
+  action that can reduce repeated `./bin/mise install --locked` steps. It is not
+  required for the architecture and must not bypass the lockfile.
+- `scripts/pin-lint.sh` is required because it has custom gate logic and needs
+  negative/positive tests.
+- `scripts/vex-gate.sh` is justified only if VEX matching is more than a thin
+  scanner/conftest invocation.
+- An `sbom.sh` wrapper is unnecessary unless it is reused or needs unit tests;
+  inline SBOM commands are preferred.
+
+## 6. Implementation status
+
+| Area | Status |
+|---|---|
+| `mise` substrate, wrapper, lockfile | Implemented |
+| Platform self-CI quality workflow | Implemented |
+| CodeQL, Renovate, local `act` testing | Implemented |
+| `pipeline.yml` and seven stage workflows | Planned |
+| `pin-lint`, `self-test`, fixture consumers | Planned |
+| Consumer onboarding/contract | Documented as draft |
+| Platform self-release workflow | Planned; release-please optional |
+| Consumer verification guide | Planned |
+
+## Related ADRs
+
+- ADR-0001: reusable entry workflow with modular stages (amended by ADR-0009)
+- ADR-0002: consumer task contract over language detection
+- ADR-0005: immutability gate and immutable digest promotion
+- ADR-0006: two-level trust boundary
+- ADR-0008: local workflow testing with act
+- ADR-0009: separate platform release from the consumer pipeline

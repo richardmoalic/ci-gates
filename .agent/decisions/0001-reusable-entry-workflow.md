@@ -3,6 +3,9 @@
 - Status: Accepted
 - Date: 2026-12-10
 
+> Amended by [ADR-0009](0009-platform-release-separation.md) (2026-12-11):
+> the shared consumer pipeline ends at `publish`; platform release is separate.
+
 ## Context
 
 Consumers need one stable integration point, but individual stages must be reusable and testable in isolation. Duplicating pipeline logic per repo is the failure mode the platform exists to remove.
