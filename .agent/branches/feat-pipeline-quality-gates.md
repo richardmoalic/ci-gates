@@ -24,7 +24,7 @@ platform self-release.
 - [x] Add mise tasks and self-CI quality steps
 - [x] Update architecture/onboarding/testing/traps docs
 - [x] Run full local checks
-- [ ] Commit, push, and open PR
+- [x] Commit, push, and open PR
 
 ## Checks
 
@@ -49,4 +49,6 @@ Passing locally:
 
 - Base: `main` at `654b5da` (`docs: realign architecture and consumer contract (#5)`)
 - Branch: `feat/pipeline-quality-gates`
-- Status: implementation and local checks complete; ready to commit.
+- Commit: `042296a` (`feat: add pipeline quality gates`)
+- PR: #6 — open, `quality` and `CodeQL` passing.
+- Status: awaiting review and merge; next increment is `pipeline.yml`/stage workflows.
