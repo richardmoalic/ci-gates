@@ -26,6 +26,25 @@ jobs:
         run: ./bin/mise install --locked
       - name: Check lockfile
         run: ./bin/mise lock --check
+      - name: Lint action and image pins
+        run: ./bin/mise run pin-lint
+      - name: Lint remote execution
+        run: ./bin/mise run remote-exec-lint
+      - name: Test gate scripts
+        run: ./bin/mise run test:scripts
+      - name: Generate run manifest
+        env:
+          RUN_MANIFEST_OUTPUT: ${{ runner.temp }}/ci-tools.json
+        run: |
+          ./bin/mise run run-manifest
+          cat "$RUN_MANIFEST_OUTPUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '```json'
+              cat "$RUN_MANIFEST_OUTPUT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Configure git identity for commit lint
         run: |
           git config user.name "ci-gates"

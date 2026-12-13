@@ -4,3 +4,6 @@
 # caches and build artifacts
 .cache/
 artifacts/
+
+# per-run tool inventory
+ci-tools.json

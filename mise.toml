@@ -28,3 +28,19 @@ act pull_request -W .github/workflows/ci.yml \
   --env MISE_DATA_DIR=/root/.local/share/mise \
   --container-options "--volume $root/.cache/act/mise:/root/.local/share/mise"
 '''
+
+[tasks.pin-lint]
+description = "Reject floating actions, undigested images, :latest, and releases/latest"
+run = "bash scripts/pin-lint.sh"
+
+[tasks.remote-exec-lint]
+description = "Reject unverified curl/wget piped into a shell"
+run = "bash scripts/remote-exec-lint.sh"
+
+[tasks.run-manifest]
+description = "Write ci-tools.json with the active locked tool inventory"
+run = "bash scripts/run-manifest.sh"
+
+[tasks."test:scripts"]
+description = "Run bats tests for the gate scripts"
+run = "bats tests/scripts"

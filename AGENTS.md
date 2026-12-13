@@ -94,7 +94,7 @@ mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
 .github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
-scripts/                 pin-lint; optional VEX and run-manifest glue
+scripts/                 pin-lint, remote-exec-lint, contract-check, run-manifest; optional VEX
 docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
@@ -182,6 +182,9 @@ Commands are `mise` tasks run through the committed wrapper. (Greenfield: intend
 ./bin/mise run ci:test        # consumer test
 ./bin/mise run ci:lint        # optional consumer lint
 ./bin/mise run pin-lint       # reject floating tags / :latest / undigested refs
+./bin/mise run remote-exec-lint # reject curl/wget piped into a shell
+./bin/mise run run-manifest   # write ci-tools.json
+./bin/mise run test:scripts   # unit-test gate scripts with bats
 ./bin/mise run lock-check     # manifest <-> mise.lock sync
 ./bin/mise run self-test      # platform self-test suite
 ./bin/mise lock               # regenerate the multi-arch lockfile
