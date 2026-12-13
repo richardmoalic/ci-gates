@@ -24,7 +24,7 @@ lefthook commands to mise tasks.
 - [x] Add self-CI secret-scan step with PR-range/full-history selection
 - [x] Update architecture, testing, traps, and AGENTS docs
 - [x] Run full local checks
-- [ ] Commit, push, and open PR
+- [x] Commit, push, and open PR
 
 ## Checks
 
@@ -49,5 +49,8 @@ Passing locally:
 
 - Base: `main` at `5a39a33` (`feat: add pipeline quality gates (#6)`)
 - Branch: `feat/secret-scan-gate`
-- Local verification: all checks above pass; staged secret scan reports no leaks.
-- Status: ready to commit and open PR.
+- Commit: `4515cb9` (`feat: add secret scan gate`)
+- PR: [#7](https://github.com/richardmoalic/ci-gates/pull/7)
+- Local verification: all checks above pass; staged and full-history secret scans
+  report no leaks.
+- Status: awaiting required checks and review.
