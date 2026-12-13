@@ -41,6 +41,34 @@ run = "bash scripts/remote-exec-lint.sh"
 description = "Scan git history or staged changes for secrets"
 run = "bash scripts/secret-scan.sh"
 
+[tasks."lint:actionlint"]
+description = "Lint GitHub Actions workflows"
+run = "actionlint"
+
+[tasks."lint:hadolint"]
+description = "Lint Dockerfiles"
+run = "hadolint"
+
+[tasks."lint:shellcheck"]
+description = "Lint shell scripts"
+run = "shellcheck"
+
+[tasks."lint:shfmt"]
+description = "Check shell formatting"
+run = "shfmt -d"
+
+[tasks."lint:typos"]
+description = "Check spelling"
+run = "typos --config _typos.toml"
+
+[tasks."lint:yamlfmt"]
+description = "Check YAML formatting"
+run = "yamlfmt -lint"
+
+[tasks."commit:lint"]
+description = "Validate a commit message with cocogitto"
+run = "cog verify --file"
+
 [tasks.run-manifest]
 description = "Write ci-tools.json with the active locked tool inventory"
 run = "bash scripts/run-manifest.sh"

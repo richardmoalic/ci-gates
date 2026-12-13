@@ -144,6 +144,7 @@ Every significant feature includes tests. Full strategy: [`docs/testing.md`](doc
 
 - Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan) with positive and negative fixtures.
 - The same `secret-scan` task backs the local hook (staged) and CI (full history or PR range); a fixture secret must fail both modes.
+- `lefthook` is a trigger only: every hook command delegates to a `mise` task, enforced by a config test.
 - Lint tracked shell scripts with `shellcheck`; discover them by shebang so extensionless wrappers are covered.
 - Self-test on every change using fixture consumer repos (app, single-image, multi-image, negatives).
 - Add a regression test for every bug fix where practical.

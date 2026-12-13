@@ -138,4 +138,14 @@ gate verdicts; never weaken a gate to work around a trap.
   `base..head` commit range on pull requests. Keep `--redact` enabled so findings
   never print the secret value.
 
+## 17. Lefthook commands drift from CI
+
+- **Symptom:** pre-commit passes but CI fails on the same check, or the hook and
+  CI enforce different flags.
+- **Cause:** the hook defines its own command instead of invoking the canonical
+  task, so the two copies drift.
+- **Fix:** keep the command in a `mise` task and have lefthook and CI invoke it.
+  `tests/scripts/lefthook-delegation.bats` rejects raw tool commands and
+  references to missing tasks.
+
 Related ADRs: 0003, 0005, 0006, 0007, 0008, 0009.

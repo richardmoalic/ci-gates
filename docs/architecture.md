@@ -95,9 +95,9 @@ workflows must run them from a `ci-gates` checkout at the pinned ref, while the
 consumer's committed `bin/mise` provides the locked tools.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
-and CI are triggers for those commands, not separate definitions; the
-secret-scan task is the first migrated check and the remaining hook commands
-follow the same pattern incrementally.
+and CI are triggers for those commands, not separate definitions. Every
+pre-commit and commit-msg hook delegates to a `mise` task, and self-CI reuses
+the same tasks for the checks it runs.
 
 ## 4. Consumer contract
 
