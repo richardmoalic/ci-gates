@@ -29,7 +29,7 @@ and platform release automation.
 - [x] Add narrow `.github/actionlint.yaml` compatibility ignores
 - [x] Update onboarding, architecture, testing, traps, and AGENTS docs
 - [x] Run full local checks
-- [ ] Commit, push, and open PR
+- [x] Commit, push, and open PR
 
 ## Checks
 
@@ -57,3 +57,9 @@ PR checks, not by local `act`.
 ## History snapshot
 
 - Base: `main` at `cc1d128` (`chore: delegate lefthook checks to mise tasks (#8)`)
+- Branch: `feat/pipeline-quality-secret-scan`
+- Commit: `65e0d0c` (`feat: add quality and secret-scan pipeline stages`)
+- PR: [#9](https://github.com/richardmoalic/ci-gates/pull/9)
+- Local verification: all checks above pass; staged and full-history secret
+  scans report no leaks.
+- Status: awaiting required checks and review.
