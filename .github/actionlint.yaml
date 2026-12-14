@@ -1,16 +1,24 @@
 # actionlint 1.7.12 does not yet know the GitHub Actions September 2026 `job`
 # context properties used to check out the reusable workflow's own repository.
-# Keep these ignores scoped to the two files that use them; remove them when
+# Keep these ignores scoped to the files that use them; remove them when
 # actionlint supports `job.workflow_repository` and `job.workflow_sha`.
 paths:
   .github/workflows/pipeline.yml:
     ignore:
-      - 'reusable workflow call "\$/\.github/workflows/(quality|secret-scan)\.yml"'
+      - 'reusable workflow call "\$/\.github/workflows/(quality|secret-scan|build|image)\.yml"'
   .github/workflows/quality.yml:
     ignore:
       - 'property "workflow_repository" is not defined'
       - 'property "workflow_sha" is not defined'
   .github/workflows/secret-scan.yml:
+    ignore:
+      - 'property "workflow_repository" is not defined'
+      - 'property "workflow_sha" is not defined'
+  .github/workflows/build.yml:
+    ignore:
+      - 'property "workflow_repository" is not defined'
+      - 'property "workflow_sha" is not defined'
+  .github/workflows/image.yml:
     ignore:
       - 'property "workflow_repository" is not defined'
       - 'property "workflow_sha" is not defined'

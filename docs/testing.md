@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint` | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
@@ -45,6 +45,13 @@ when it should.
   as HEAD-only, rejects non-Conventional messages, works without a global git
   identity, and fails with an actionable error when cocogitto or the git work
   tree is unavailable.
+- `build-image`: lowercases and validates the GHCR image path, rejects missing
+  or outside-repository Dockerfile/context paths and multi-platform requests,
+  passes the token only through Docker login stdin, builds and pushes
+  `sha-<short>`, reads the registry digest with `crane`, and writes image
+  outputs. Negative fixtures cover fork pull requests, missing
+  Docker/daemon/token, and invalid image paths. Tests use fake Docker and crane
+  binaries; no registry is contacted.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
@@ -62,8 +69,15 @@ them with `./bin/mise run test:scripts`.
 `actionlint` validates the entry and stage workflows statically, including input
 and output wiring. Actionlint 1.7.12 predates GitHub's `$/` self reference and
 `job.workflow_*` contexts, so `.github/actionlint.yaml` carries narrow per-file
-ignores for the two stage workflows and the entry workflow. Remove those
-ignores when actionlint supports the syntax.
+ignores for the stage workflows and the entry workflow. Remove those ignores
+when actionlint supports the syntax.
+
+The build stage splits trust: `build.yml` only reads contents and runs
+`ci:build`/`ci:test`; the optional `image.yml` job alone gets `packages: write`.
+Non-container consumers leave `image_name` empty, so the image workflow is not
+called and they never grant registry write. Static validation confirms the
+permission split and output wiring but cannot prove GHCR accepts the push.
+Fixture consumers must cover that end to end.
 
 Fixture consumer repositories remain the end-to-end gate. Until they land, the
 stage workflows are statically checked only; do not treat actionlint success as
@@ -73,8 +87,8 @@ proof that a consumer pipeline ran.
 
 | Fixture | Shape | Proves |
 |---|---|---|
-| `app` | Non-container application (`image_name` empty) | Build/test pass; container/scan/attest/push steps skip cleanly |
-| `single-image` | One container image | Build → SBOM → scan → attest → promote digest |
+| `app` | Non-container application (`image_name` empty) | Build/test pass; image job skips cleanly |
+| `single-image` | One container image | Build → image push → SBOM → scan → attest → promote digest |
 | `multi-image` | Matrix of images | Per-target build/scan/attest and digest outputs |
 | `negative-*` | Deliberately broken inputs | Each blocking gate fails for the right reason |
 

@@ -94,7 +94,7 @@ mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
 .github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
-scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, contract-check, run-manifest; optional VEX
+scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, build-image, contract-check, run-manifest; optional VEX
 docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
@@ -142,7 +142,7 @@ Related ADRs: 0005, 0006, 0007.
 
 Every significant feature includes tests. Full strategy: [`docs/testing.md`](docs/testing.md).
 
-- Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan, commit lint) with positive and negative fixtures.
+- Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan, commit lint, image build) with positive and negative fixtures.
 - The same `secret-scan` task backs the local hook (staged) and CI (full history or PR range); a fixture secret must fail both modes.
 - `lefthook` is a trigger only: every hook command delegates to a `mise` task, enforced by a config test.
 - Lint tracked shell scripts with `shellcheck`; discover them by shebang so extensionless wrappers are covered.
@@ -211,6 +211,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, publish, and platform self-release on GitHub.
 - **Release-please is not a pipeline stage.** Keep platform self-release separate; never impose release-please on consumers.
 - **Nested stage refs.** Use `$/` so stage workflows resolve to the entry workflow's commit; actionlint 1.7.12 needs narrow `job.workflow_*` ignores.
+- **Container image permissions.** Keep `packages: write` in the isolated image job; fork PRs cannot push, and Dockerfiles must be self-contained because the image job does not run consumer tasks.
 
 ---
 

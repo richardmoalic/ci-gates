@@ -1,0 +1,87 @@
+name: image
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        description: GHCR image path under the repository owner
+        required: true
+        type: string
+      dockerfile:
+        description: Dockerfile path relative to the repository root
+        required: false
+        type: string
+        default: Dockerfile
+      image_context:
+        description: Docker build context relative to the repository root
+        required: false
+        type: string
+        default: .
+      image_target:
+        description: Optional Docker build target
+        required: false
+        type: string
+        default: ""
+      image_platform:
+        description: Single Docker build platform
+        required: false
+        type: string
+        default: linux/amd64
+    outputs:
+      has_image:
+        description: Whether a container image was built
+        value: ${{ jobs.image.outputs.has_image }}
+      image_ref:
+        description: GHCR image reference without a tag
+        value: ${{ jobs.image.outputs.image_ref }}
+      image_tag:
+        description: Immutable-by-convention sha-<short> tag
+        value: ${{ jobs.image.outputs.image_tag }}
+      image_digest:
+        description: Registry manifest digest for the pushed image
+        value: ${{ jobs.image.outputs.image_digest }}
+permissions: {}
+jobs:
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      has_image: ${{ steps.image.outputs.has_image }}
+      image_ref: ${{ steps.image.outputs.image_ref }}
+      image_tag: ${{ steps.image.outputs.image_tag }}
+      image_digest: ${{ steps.image.outputs.image_digest }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Stage image build script
+        run: |
+          set -euo pipefail
+
+          cp .ci-gates/scripts/build-image.sh "$RUNNER_TEMP/build-image.sh"
+          chmod +x "$RUNNER_TEMP/build-image.sh"
+          rm -rf .ci-gates
+      - name: Build and push image
+        id: image
+        env:
+          IMAGE_NAME: ${{ inputs.image_name }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          IMAGE_CONTEXT: ${{ inputs.image_context }}
+          IMAGE_TARGET: ${{ inputs.image_target }}
+          IMAGE_PLATFORM: ${{ inputs.image_platform }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/build-image.sh"

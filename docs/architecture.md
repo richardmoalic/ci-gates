@@ -50,14 +50,24 @@ platform pipeline. Platform self-release is a separate workflow that produces
 signed semver tags and `@v1`; release-please is optional and platform-only
 (ADR-0009).
 
+The `build` stage runs `ci:build` and `ci:test` through `build.yml` in a
+least-privilege job. When `image_name` is set, the pipeline also calls
+`image.yml`; its isolated `packages: write` job builds the consumer Dockerfile,
+pushes `ghcr.io/<owner>/<image>:sha-<short>`, and outputs the registry digest.
+The image job does not run consumer tasks, so Dockerfiles must be self-contained
+(use a multi-stage build). Non-container consumers leave `image_name` empty and
+never grant `packages: write`. Container builds are single-platform in this
+increment; multi-platform and multi-image support are later additions.
+
 ## 3. Repository shape
 
 ```text
 .github/workflows/
-  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan)
+  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build)
   quality.yml           # implemented: internal stage
   secret-scan.yml       # implemented: internal stage
-  build.yml             # planned: internal stage
+  build.yml             # implemented: build/test stage
+  image.yml             # implemented: optional container image stage
   scan.yml              # planned: internal stage
   attest.yml            # planned: internal stage
   verify.yml            # planned: in-run and consumer verification
@@ -76,6 +86,7 @@ scripts/
   secret-scan.sh        # implemented: gitleaks wrapper for staged/history scans
   contract-check.sh     # implemented: validate required ci:* tasks
   commit-lint.sh        # implemented: validate HEAD or a commit range
+  build-image.sh        # implemented: build/push the optional GHCR image
   run-manifest.sh       # implemented: write ci-tools.json
   vex-gate.sh           # planned only if VEX matching is non-trivial
 docs/
@@ -98,9 +109,11 @@ through the consumer's committed `bin/mise`, which provides the locked tools.
 Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
-The current entry pipeline composes `quality` and `secret-scan`. The remaining
-stages are implemented in later increments; until `build` lands, the pipeline
-validates `ci:build` and `ci:test` but does not execute them.
+The current entry pipeline composes `quality`, `secret-scan`, and `build`. The
+remaining stages are implemented in later increments. `ci:build` and `ci:test`
+always execute. The optional `image` job is a separate workflow and caller job,
+so only container consumers grant `packages: write`; it builds a self-contained
+Dockerfile without running consumer tasks.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -145,9 +158,9 @@ workflow outside the platform pipeline.
 | `mise` substrate, wrapper, lockfile | Implemented |
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
-| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint | Implemented |
-| `pipeline.yml`, `quality`, `secret-scan` | Implemented |
-| `build`, `scan`, `attest`, `verify`, `publish` | Planned |
+| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build | Implemented |
+| `pipeline.yml`, `quality`, `secret-scan`, `build` | Implemented |
+| `scan`, `attest`, `verify`, `publish` | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
