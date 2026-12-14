@@ -89,6 +89,21 @@ on:
       has_sarif:
         description: Whether a SARIF report was generated
         value: ${{ jobs.scan.outputs.has_sarif }}
+      has_attestation:
+        description: Whether the image digest was signed and attested
+        value: ${{ jobs.attest.outputs.has_attestation }}
+      signed_digest:
+        description: Full image reference including the signed digest
+        value: ${{ jobs.attest.outputs.signed_digest }}
+      builder_id:
+        description: SLSA builder identity recorded in provenance
+        value: ${{ jobs.attest.outputs.builder_id }}
+      provenance_file:
+        description: Provenance filename inside the attest artifact
+        value: ${{ jobs.attest.outputs.provenance_file }}
+      attestation_artifact:
+        description: Artifact name containing the provenance and summary
+        value: ${{ jobs.attest.outputs.attestation_artifact }}
 permissions: {}
 concurrency:
   group: ci-gates-${{ github.workflow }}-${{ github.ref }}
@@ -146,3 +161,17 @@ jobs:
       scan_ignore_unfixed: ${{ inputs.scan_ignore_unfixed }}
       vex_file: ${{ inputs.vex_file }}
       vex_max_age_days: ${{ inputs.vex_max_age_days }}
+  attest:
+    name: attest
+    needs: [build, image, scan]
+    # Only an image that passed the blocking scan may be signed, and only on a
+    # protected branch or tag. Non-container consumers skip cleanly.
+    if: ${{ !cancelled() && github.ref_protected && needs.image.outputs.has_image == 'true' && needs.scan.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: $/.github/workflows/attest.yml
+    with:
+      image_ref: ${{ needs.image.outputs.image_ref }}
+      image_digest: ${{ needs.image.outputs.image_digest }}

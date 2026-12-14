@@ -1,0 +1,117 @@
+name: attest
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: GHCR image reference without a tag
+        required: false
+        type: string
+        default: ""
+      image_digest:
+        description: Immutable sha256 digest to sign and attest
+        required: false
+        type: string
+        default: ""
+    outputs:
+      has_attestation:
+        description: Whether the image digest was signed and attested
+        value: ${{ jobs.attest.outputs.has_attestation }}
+      image_ref:
+        description: Signed GHCR image reference without a tag
+        value: ${{ jobs.attest.outputs.image_ref }}
+      image_digest:
+        description: Signed image digest
+        value: ${{ jobs.attest.outputs.image_digest }}
+      signed_digest:
+        description: Full image reference including the signed digest
+        value: ${{ jobs.attest.outputs.signed_digest }}
+      builder_id:
+        description: SLSA builder identity recorded in provenance
+        value: ${{ jobs.attest.outputs.builder_id }}
+      provenance_file:
+        description: Provenance filename inside the attest artifact
+        value: ${{ jobs.attest.outputs.provenance_file }}
+      source_ref:
+        description: Protected branch or tag ref recorded in provenance
+        value: ${{ jobs.attest.outputs.source_ref }}
+      source_digest:
+        description: Source commit recorded in provenance
+        value: ${{ jobs.attest.outputs.source_digest }}
+      attestation_artifact:
+        description: Artifact name containing the provenance and summary
+        value: ${{ jobs.attest.outputs.attestation_artifact }}
+permissions: {}
+jobs:
+  attest:
+    name: attest
+    # An image is required. Signing is allowed only for protected branches/tags;
+    # non-container and unprotected-ref calls skip without write permissions
+    # being used. The script repeats the protected-ref check.
+    if: ${{ inputs.image_ref != '' && inputs.image_digest != '' && github.ref_protected }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      has_attestation: ${{ steps.attest.outputs.has_attestation }}
+      image_ref: ${{ steps.attest.outputs.image_ref }}
+      image_digest: ${{ steps.attest.outputs.image_digest }}
+      signed_digest: ${{ steps.attest.outputs.signed_digest }}
+      builder_id: ${{ steps.attest.outputs.builder_id }}
+      provenance_file: ${{ steps.attest.outputs.provenance_file }}
+      source_ref: ${{ steps.attest.outputs.source_ref }}
+      source_digest: ${{ steps.attest.outputs.source_digest }}
+      attestation_artifact: ${{ steps.attest.outputs.attestation_artifact }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Stage attest script
+        run: |
+          set -euo pipefail
+
+          cp .ci-gates/scripts/attest.sh "$RUNNER_TEMP/attest.sh"
+          chmod +x "$RUNNER_TEMP/attest.sh"
+          rm -rf .ci-gates
+      - name: Sign digest and attach provenance
+        id: attest
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          CI_GATES_REPOSITORY: ${{ job.workflow_repository }}
+          CI_GATES_SHA: ${{ job.workflow_sha }}
+          ATTEST_OUTPUT_DIR: ${{ runner.temp }}/attest-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/attest.sh"
+      - name: Upload attestation artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: attest-results
+          path: ${{ runner.temp }}/attest-output
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Append attestation summary
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          summary="$RUNNER_TEMP/attest-output/summary.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+          fi

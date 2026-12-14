@@ -100,18 +100,39 @@ statements are recorded in the job summary so they are auditable.
 ### 3.7 Secrets handling
 
 - Never interpolate `secrets.*` into a `run:` line by string substitution.
-- Pass secrets via `env:` or standard input (`--password-stdin`). The scan job
-  logs in to GHCR with `github.token` through stdin and disables persisted
-  Docker credentials.
+- Pass secrets via `env:` or standard input (`--password-stdin`). The scan and
+  attest jobs log in to GHCR with `github.token` through stdin and disable
+  persisted Docker credentials.
 - Redact logs; do not echo tokens, passwords, or full environment dumps.
 - Keep secrets out of artifacts, SBOMs, and the run manifest.
 
 ### 3.8 Signing, attestation, and promotion
 
 - Sign and attest (SLSA/build provenance) only on protected branches and tags.
+  The pipeline gates on `github.ref_protected`; the script also requires
+  `REF_PROTECTED=true` and rejects non-branch/tag refs. Unprotected and
+  non-container runs skip without write permissions being used.
+- Use keyless Sigstore signing: `cosign` obtains a short-lived GitHub OIDC token
+  (`id-token: write`), signs the immutable `image_ref@sha256:<digest>`, and
+  records the signature in Fulcio/Rekor. The attest job gets only
+  `contents: read`, `packages: write`, and `id-token: write`.
+- Attach SLSA v0.2 provenance after signing. The predicate records the platform
+  workflow commit as builder, the caller repository/ref/commit as source, and
+  the image digest as the subject. The predicate is retained in the
+  `attest-results` artifact for audit; the registry digest and its signatures
+  are the release contract.
+- Remove `GITHUB_TOKEN`/`GITHUB_ACTOR` from the environment before cosign runs;
+  authenticate GHCR writes through a temporary Docker config. Scrub
+  `COSIGN_*`/`SIGSTORE_*`/`TUF_*` environment configuration inherited from
+  consumer `mise.toml`, so consumers cannot substitute a key, repository, or
+  identity token.
 - Push images as `sha-<short>`; promote by validating and re-tagging that
   digest in the registry. Never rebuild during release.
 - Releases must be traceable to the tested, signed, attested digest.
+- Consumer verification pins the Fulcio certificate identity/issuer and the
+  expected source/builder claims. The provenance `builder.id` is a claim, not
+  cryptographic proof of the signer; verify the certificate identity and the
+  registry digest together.
 
 ## 4. Verification and response
 
@@ -129,7 +150,8 @@ statements are recorded in the job summary so they are auditable.
 | FR PL-2 (secret scan) | `secret-scan` stage |
 | FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |
 | FR PL-7, PL-8 (signing, attestation, verify) | `attest` + `verify` stages |
+| FR PL-7 (keyless identity/provenance) | `attest` stage + ADR-0011 |
 | FR PL-9 (digest promotion) | `publish` stage |
 | FR PL-10 (platform release) | Platform self-release workflow (not the consumer pipeline) |
 
-Related ADRs: 0005, 0006, 0007, 0009.
+Related ADRs: 0005, 0006, 0007, 0009, 0011.

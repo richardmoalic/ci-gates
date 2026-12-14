@@ -264,4 +264,20 @@ gate verdicts; never weaken a gate to work around a trap.
   and scanner execution or hash-verify tools before treating the in-run verdict
   as stronger than a smoke test.
 
-Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010.
+## 29. Keyless signing on the wrong ref or with the wrong token
+
+- **Symptom:** an unprotected PR or branch gets a signature that appears
+  trusted, or cosign uses a consumer-supplied key/token/repository instead of
+  the GitHub OIDC identity.
+- **Cause:** signing is triggered on every ref, or consumer `mise.toml` `[env]`
+  supplies `COSIGN_*`/`SIGSTORE_*`/`TUF_*` values. Keyless signing also silently
+  degrades if the job lacks `id-token: write`.
+- **Fix:** gate the pipeline and script on `github.ref_protected` /
+  `REF_PROTECTED=true`, grant only `id-token: write` and `packages: write` to
+  the attest job, force `--oidc-provider github-actions`, scrub signing
+  environment variables, remove `GITHUB_TOKEN`/`GITHUB_ACTOR` before cosign
+  runs, and authenticate GHCR through a temporary Docker config. Sign only
+  `image_ref@sha256:<digest>`. Never add a long-lived cosign key or a
+  consumer-provided Sigstore token to make signing work.
+
+Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011.

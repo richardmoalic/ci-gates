@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image` | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
@@ -68,6 +68,18 @@ when it should.
   and non-UTC timestamps, custom/missing/default VEX paths, and untracked or
   modified VEX files. Tests use fake scanners and do not contact registries or
   vulnerability databases.
+- `attest`: signs only a validated GHCR image under the repository owner and a
+  `sha256` digest; rejects unprotected refs, pull-request refs, missing/mismatched
+  image inputs, a checkout that differs from `GITHUB_SHA`, and missing platform
+  provenance metadata; negates a tagged/mutable image reference. It logs in to
+  GHCR with the workflow token on stdin, removes the token/actor before cosign
+  runs, scrubs `COSIGN_*`/`SIGSTORE_*`/`TUF_*` environment configuration, and
+  invokes keyless `cosign sign` plus `cosign attest --type slsaprovenance`
+  against `image_ref@image_digest`. It asserts the generated predicate has the
+  builder, build type, source ref/commit, materials, and completeness fields,
+  writes outputs/summary/provenance without secrets, and fails actionably on
+  login, signing, attestation, or missing tools. Tests use fake cosign and Docker
+  binaries and do not contact Sigstore, Rekor, GHCR, or OIDC.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
@@ -94,10 +106,16 @@ Non-container consumers leave `image_name` empty, so the image workflow is not
 called and they never grant registry write. The scan stage adds only
 `security-events: write` (plus `actions: read` for private-repository SARIF) and
 does not receive registry or consumer secrets. It removes the platform checkout
-before scanning. Static validation confirms the permission split and output
-wiring but cannot prove GHCR accepts a push or GitHub accepts SARIF; fixture
-consumers and same-repository runs must cover those end to end. Fork PRs cannot
-receive `security-events: write`, so SARIF stays in the run artifact there.
+before scanning. The attest stage is called only when an image exists and the
+pipeline ref is protected; its job has only `contents: read`, `packages: write`,
+and `id-token: write`, stages its script outside the workspace, removes the
+platform checkout before signing, and repeats the protected-ref check in the
+script. Non-container and unprotected runs skip without using signing
+permissions. Static validation confirms the permission split, skip conditions,
+and output wiring but cannot prove GHCR accepts signatures or GitHub issues an
+OIDC token; fixture consumers and same-repository protected-ref runs must cover
+those end to end. Fork PRs cannot receive `security-events: write` or push
+images, so SARIF stays in the run artifact and attestation is skipped there.
 
 Fixture consumer repositories remain the end-to-end gate. Until they land, the
 stage workflows are statically checked only; do not treat actionlint success as
@@ -152,4 +170,4 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011.
