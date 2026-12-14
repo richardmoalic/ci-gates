@@ -102,8 +102,8 @@ Snapshot: 2026-12-14, after opening PR #11.
   open against `main`.
 - This planning update records the PR and adds this history cache; it does not
   change scan behavior.
-- Required checks: `quality` and `CodeQL` are expected on PR #11; verify after
-  the planning commit is pushed.
+- Required checks: `quality` and `CodeQL` passed on PR #11; merge state is
+  `CLEAN`.
 
 ### PR #11 state
 
@@ -112,5 +112,7 @@ Snapshot: 2026-12-14, after opening PR #11.
 - Base: `main`; head: `feat/scan-stage`
 - Local validation: full 79-test script suite, targeted 29 scan cases, and all
   static/pin/secret checks listed above.
+- GitHub checks at `0ad78e9`: `quality` passed, `CodeQL` passed, merge state
+  `CLEAN`.
 - Remaining review focus: real consumer E2E, live Trivy DB/VEX matching, GHCR
   pull, SARIF upload, and arm64 reproducibility.
