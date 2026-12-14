@@ -1,0 +1,144 @@
+name: scan
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: GHCR image reference without a tag; empty for non-container scans
+        required: false
+        type: string
+        default: ""
+      image_digest:
+        description: Immutable sha256 digest for the image under test
+        required: false
+        type: string
+        default: ""
+      scan_severity:
+        description: Comma-separated blocking severities
+        required: false
+        type: string
+        default: high,critical
+      scan_ignore_unfixed:
+        description: Ignore vulnerabilities without a fixed version
+        required: false
+        type: boolean
+        default: true
+      vex_file:
+        description: Git-tracked OpenVEX file; missing default file means no exemptions
+        required: false
+        type: string
+        default: .vex/vex.json
+      vex_max_age_days:
+        description: Maximum age of a VEX document timestamp before it is rejected
+        required: false
+        type: number
+        default: 365
+    outputs:
+      has_scan:
+        description: Whether the scan stage produced results
+        value: ${{ jobs.scan.outputs.has_scan }}
+      scan_target:
+        description: Immutable image reference or repository-relative path scanned
+        value: ${{ jobs.scan.outputs.scan_target }}
+      scan_artifact:
+        description: Artifact name containing SBOMs, reports, and the summary
+        value: ${{ jobs.scan.outputs.scan_artifact }}
+      sbom_spdx:
+        description: SPDX SBOM filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.sbom_spdx }}
+      sbom_cyclonedx:
+        description: CycloneDX SBOM filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.sbom_cyclonedx }}
+      trivy_report:
+        description: Trivy JSON filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.trivy_report }}
+      sarif:
+        description: SARIF filename inside the scan artifact, empty when unavailable
+        value: ${{ jobs.scan.outputs.sarif }}
+      has_sarif:
+        description: Whether a SARIF report was generated
+        value: ${{ jobs.scan.outputs.has_sarif }}
+permissions: {}
+jobs:
+  scan:
+    name: scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    outputs:
+      has_scan: ${{ steps.scan.outputs.has_scan }}
+      scan_target: ${{ steps.scan.outputs.scan_target }}
+      scan_artifact: ${{ steps.scan.outputs.scan_artifact }}
+      sbom_spdx: ${{ steps.scan.outputs.sbom_spdx }}
+      sbom_cyclonedx: ${{ steps.scan.outputs.sbom_cyclonedx }}
+      trivy_report: ${{ steps.scan.outputs.trivy_report }}
+      sarif: ${{ steps.scan.outputs.sarif }}
+      has_sarif: ${{ steps.scan.outputs.has_sarif }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Validate contract
+        id: contract
+        run: ./bin/mise exec -- bash .ci-gates/scripts/contract-check.sh .
+      - name: Stage scan script
+        run: |
+          set -euo pipefail
+
+          cp .ci-gates/scripts/scan.sh "$RUNNER_TEMP/scan.sh"
+          chmod +x "$RUNNER_TEMP/scan.sh"
+          rm -rf .ci-gates
+      - name: Generate SBOMs and gate vulnerabilities
+        id: scan
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          HAS_SCAN_TARGET: ${{ steps.contract.outputs.has_scan_target }}
+          SCAN_SEVERITY: ${{ inputs.scan_severity }}
+          SCAN_IGNORE_UNFIXED: ${{ inputs.scan_ignore_unfixed }}
+          SCAN_OSV: "true"
+          VEX_FILE: ${{ inputs.vex_file }}
+          VEX_MAX_AGE_DAYS: ${{ inputs.vex_max_age_days }}
+          SCAN_OUTPUT_DIR: ${{ runner.temp }}/scan-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/scan.sh"
+      - name: Upload scan artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scan-results
+          path: ${{ runner.temp }}/scan-output
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Append scan summary
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          summary="$RUNNER_TEMP/scan-output/summary.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload SARIF
+        # Fork pull requests cannot receive security-events: write; their SARIF
+        # remains in the scan-results artifact.
+        if: ${{ always() && steps.scan.outputs.has_sarif == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/scan-output/trivy.sarif
+          category: trivy

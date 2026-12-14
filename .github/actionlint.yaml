@@ -5,7 +5,7 @@
 paths:
   .github/workflows/pipeline.yml:
     ignore:
-      - 'reusable workflow call "\$/\.github/workflows/(quality|secret-scan|build|image)\.yml"'
+      - 'reusable workflow call "\$/\.github/workflows/(quality|secret-scan|build|image|scan)\.yml"'
   .github/workflows/quality.yml:
     ignore:
       - 'property "workflow_repository" is not defined'
@@ -19,6 +19,10 @@ paths:
       - 'property "workflow_repository" is not defined'
       - 'property "workflow_sha" is not defined'
   .github/workflows/image.yml:
+    ignore:
+      - 'property "workflow_repository" is not defined'
+      - 'property "workflow_sha" is not defined'
+  .github/workflows/scan.yml:
     ignore:
       - 'property "workflow_repository" is not defined'
       - 'property "workflow_sha" is not defined'

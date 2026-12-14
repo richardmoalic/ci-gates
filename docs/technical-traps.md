@@ -199,4 +199,55 @@ gate verdicts; never weaken a gate to work around a trap.
   Treat `sha-<short>` as a convenience tag; use the registry digest for scan,
   attestation, and promotion. Multi-platform builds are a later increment.
 
-Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009.
+## 23. VEX expiry is not scanner-native
+
+- **Symptom:** an old VEX document keeps suppressing a finding forever.
+- **Cause:** OpenVEX carries a document timestamp but no standard expiry field,
+  and scanners do not age documents for you.
+- **Fix:** `scan.sh` validates the OpenVEX timestamp and rejects documents older
+  than `vex_max_age_days` (default 365). Refresh the document timestamp when
+  revalidating an exemption; do not lower the policy to make the gate pass.
+
+## 24. Platform checkout enters the SBOM
+
+- **Symptom:** Syft or Trivy reports packages from `.ci-gates` in a consumer
+  scan, or the SBOM contains platform files.
+- **Cause:** the scan job checks out ci-gates inside the consumer workspace to
+  get `scan.sh`.
+- **Fix:** copy the scan script to `RUNNER_TEMP` and remove `.ci-gates` before
+  scanning. The default artifact output directory also lives outside the
+  workspace so scanner output cannot scan itself.
+
+## 25. `ci:scan-target` is not a build cache
+
+- **Symptom:** the scan job cannot find `dist/` or another build output.
+- **Cause:** the build stage runs in a different job and its workspace does not
+  persist into the scan job.
+- **Fix:** make `ci:scan-target` create or locate the target in the scan
+  checkout, scan committed inputs, or add explicit same-run build artifact
+  download support as a separate change. Do not assume cross-job workspace
+  sharing.
+
+## 26. SARIF upload is not available to fork PRs
+
+- **Symptom:** `upload-sarif` fails with "Resource not accessible by
+  integration" on a pull request from a fork.
+- **Cause:** fork tokens are read-only and cannot receive
+  `security-events: write`.
+- **Fix:** keep the vulnerability gate in the scan job, upload SARIF only for
+  same-repository runs, and retain `trivy.sarif` in the `scan-results` artifact
+  for fork runs. Never skip the gate because upload is unavailable.
+
+## 27. Scanner config discovery is a bypass
+
+- **Symptom:** a consumer `.syft.yaml` or `.trivy.yaml` excludes components,
+  changes severities, or loads extra ignore rules without appearing in the
+  workflow.
+- **Cause:** Syft and Trivy discover config files from the current directory by
+  default. Running them at the repository root trusts consumer-controlled
+  scanner configuration.
+- **Fix:** run scanners from a temporary working directory outside the consumer
+  workspace, pass Syft an explicit empty config, and pass Trivy `--config ""`.
+  Keep `--ignorefile ""` so VEX remains the only exemption mechanism.
+
+Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010.

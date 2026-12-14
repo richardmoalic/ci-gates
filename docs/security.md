@@ -62,14 +62,24 @@ Release jobs verify tool-download provenance where the distribution supports it.
 ### 3.5 SBOM and vulnerability gating
 
 - Generate SPDX **and** CycloneDX SBOMs for every built target.
-- Run the vulnerability scanner against the SBOM/image with an explicit policy:
+- Run the vulnerability scanner against the SBOM/image with an explicit policy.
+  Scanner config discovery is disabled: scanners run from a temporary working
+  directory, Syft gets an explicit empty config, Trivy gets `--config ""`, and
+  Trivy ignore files are disabled. VEX is the only exemption mechanism:
   - Blocking severities: default `high,critical` (configurable per consumer).
   - `--ignore-unfixed` is applied deliberately and documented.
   - Only valid, in-scope VEX statements exempt a finding.
-- Upload results as SARIF for code scanning.
+- Upload results as SARIF for code scanning. Fork pull requests cannot receive
+  `security-events: write`; they retain SARIF in the run artifact and do not
+  weaken the blocking gate.
 - A non-blocking ecosystem advisory scan may run as a secondary signal.
 
 ### 3.6 VEX policy
+
+v1 accepts Git-tracked OpenVEX documents at `.vex/vex.json` by default. The
+document must have an RFC3339 UTC `timestamp` and be no older than
+`vex_max_age_days` (default 365, maximum 36500). A malformed or expired document
+fails before scanning.
 
 A VEX statement exempts a finding only when all of the following hold:
 
@@ -85,7 +95,9 @@ in the job summary so they are auditable.
 ### 3.7 Secrets handling
 
 - Never interpolate `secrets.*` into a `run:` line by string substitution.
-- Pass secrets via `env:` or standard input (`--password-stdin`).
+- Pass secrets via `env:` or standard input (`--password-stdin`). The scan job
+  logs in to GHCR with `github.token` through stdin and disables persisted
+  Docker credentials.
 - Redact logs; do not echo tokens, passwords, or full environment dumps.
 - Keep secrets out of artifacts, SBOMs, and the run manifest.
 

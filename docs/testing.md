@@ -52,6 +52,19 @@ when it should.
   outputs. Negative fixtures cover fork pull requests, missing
   Docker/daemon/token, and invalid image paths. Tests use fake Docker and crane
   binaries; no registry is contacted.
+- `scan`: scans an image by digest or a validated repository path; rejects
+  missing digests, outside-repository/multi-line `ci:scan-target` output,
+  invalid severities, and unavailable scanners; generates SPDX and CycloneDX
+  SBOMs; gates the generated CycloneDX SBOM for non-container targets and the
+  image digest for containers; passes `--ignore-unfixed`, severity, disabled
+  ignore files, and VEX arguments to Trivy; logs in to GHCR with the token on
+  stdin and keeps it out of `ci:scan-target`; runs scanners outside the
+  consumer workspace with empty configs; converts JSON to SARIF; writes outputs
+  and a summary; fails on unexempted findings; and keeps OSV advisory failures
+  non-blocking. VEX fixtures cover a valid `not_affected` statement, a
+  missing justification, an invalid status, an expired timestamp, a non-UTC
+  timestamp, and untracked or modified VEX files. Tests use fake scanners and
+  do not contact registries or vulnerability databases.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
@@ -75,9 +88,13 @@ when actionlint supports the syntax.
 The build stage splits trust: `build.yml` only reads contents and runs
 `ci:build`/`ci:test`; the optional `image.yml` job alone gets `packages: write`.
 Non-container consumers leave `image_name` empty, so the image workflow is not
-called and they never grant registry write. Static validation confirms the
-permission split and output wiring but cannot prove GHCR accepts the push.
-Fixture consumers must cover that end to end.
+called and they never grant registry write. The scan stage adds only
+`security-events: write` (plus `actions: read` for private-repository SARIF) and
+does not receive registry or consumer secrets. It removes the platform checkout
+before scanning. Static validation confirms the permission split and output
+wiring but cannot prove GHCR accepts a push or GitHub accepts SARIF; fixture
+consumers and same-repository runs must cover those end to end. Fork PRs cannot
+receive `security-events: write`, so SARIF stays in the run artifact there.
 
 Fixture consumer repositories remain the end-to-end gate. Until they land, the
 stage workflows are statically checked only; do not treat actionlint success as
@@ -88,12 +105,16 @@ proof that a consumer pipeline ran.
 | Fixture | Shape | Proves |
 |---|---|---|
 | `app` | Non-container application (`image_name` empty) | Build/test pass; image job skips cleanly |
-| `single-image` | One container image | Build → image push → SBOM → scan → attest → promote digest |
+| `single-image` | One container image | Build → image push → dual SBOM → scan → attest → promote digest |
 | `multi-image` | Matrix of images | Per-target build/scan/attest and digest outputs |
+| `negative-cve` | HIGH/CRITICAL finding without VEX | Gate fails and SARIF is retained |
+| `negative-vex` | Invalid or expired VEX | Gate fails before scan with an actionable message |
 | `negative-*` | Deliberately broken inputs | Each blocking gate fails for the right reason |
 
 Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 `:latest`, unexempted HIGH/CRITICAL CVE, and invalid/expired VEX statement.
+Positive VEX coverage must prove a matching `not_affected` statement suppresses
+the finding and appears in the summary; non-matching statements must not.
 
 ## 6. Correctness dimensions
 
@@ -128,4 +149,4 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010.

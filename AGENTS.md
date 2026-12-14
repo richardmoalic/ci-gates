@@ -41,6 +41,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0007 | Trunk-based branching and least-privilege defaults |
 | 0008 | Local workflow testing with act |
 | 0009 | Separate platform release from the consumer pipeline |
+| 0010 | Vulnerability gate and OpenVEX policy |
 
 ---
 
@@ -94,7 +95,7 @@ mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
 .github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
-scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, build-image, contract-check, run-manifest; optional VEX
+scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, build-image, scan, contract-check, run-manifest
 docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
@@ -129,12 +130,12 @@ Security is a first-class requirement; the output is only as trustworthy as the 
 - Least-privilege IAM (`permissions: {}`, per-job grants, no persisted credentials).
 - SHA-pinned actions; digest-pinned images; automated pin-lint gate.
 - Full-history secret scanning on pushes; commit-range scanning on PRs; fail fast.
-- SBOM (SPDX + CycloneDX); blocking vuln gate (default `high,critical`) with explicit VEX + `--ignore-unfixed` policy; SARIF upload.
+- SBOM (SPDX + CycloneDX); blocking vuln gate (default `high,critical`) with explicit, Git-tracked OpenVEX + `--ignore-unfixed` policy; SARIF upload.
 - Signing and provenance attestation on protected branches/tags only.
 - Two-level trust: in-run smoke check vs independent consumer verification.
 - No secrets in shell; pass via `env:` + `--password-stdin`; redact logs.
 
-Related ADRs: 0005, 0006, 0007.
+Related ADRs: 0005, 0006, 0007, 0010.
 
 ---
 
@@ -142,7 +143,7 @@ Related ADRs: 0005, 0006, 0007.
 
 Every significant feature includes tests. Full strategy: [`docs/testing.md`](docs/testing.md).
 
-- Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan, commit lint, image build) with positive and negative fixtures.
+- Unit-test gate scripts (pin-lint, lock-check, run manifest, secret scan, commit lint, image build, scan/VEX gate) with positive and negative fixtures.
 - The same `secret-scan` task backs the local hook (staged) and CI (full history or PR range); a fixture secret must fail both modes.
 - `lefthook` is a trigger only: every hook command delegates to a `mise` task, enforced by a config test.
 - Lint tracked shell scripts with `shellcheck`; discover them by shebang so extensionless wrappers are covered.
@@ -154,7 +155,7 @@ Every significant feature includes tests. Full strategy: [`docs/testing.md`](doc
 
 **Regression prevention:** a gate is only fixed when a failing fixture proves it now fails/passes correctly.
 
-Related ADRs: 0005, 0006.
+Related ADRs: 0005, 0006, 0010.
 
 ---
 

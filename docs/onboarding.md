@@ -1,9 +1,9 @@
 # Consumer Onboarding & Contract
 
 Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
-currently implements `quality`, `secret-scan`, and `build`; the supply-chain
-stages are planned. Do not adopt the pipeline for production release builds
-until `scan`, `attest`, `verify`, and `publish` land.
+currently implements `quality`, `secret-scan`, `build`, and `scan`; the
+signing/provenance and release stages are planned. Do not adopt the pipeline for
+production release builds until `attest`, `verify`, and `publish` land.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -31,6 +31,13 @@ not in copied workflow YAML.
 | `ci:lint` | no | Optional lint step |
 | `ci:package` | no | Optional packaging step |
 | `ci:scan-target` | no | Optional target selection for scanning |
+
+`ci:scan-target`, when present, runs in the `scan` job and must print exactly
+one repository-relative path to scan (for example `dist`). The path must exist
+and stay inside the repository. The optional task is for consumers whose
+scannable artifact is not the repository root; it runs in the scan checkout, so
+it must not assume files produced by the separate build job are still present.
+Without the task, non-container scans use the repository root.
 
 No `ci:release` task is required in v1. Application versioning and release
 management are consumer-owned and happen outside the platform pipeline. The
@@ -62,9 +69,17 @@ permissions: {}
 jobs:
   ci:
     permissions:
+      actions: read
       contents: read
+      security-events: write
     uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
 ```
+
+`security-events: write` lets the scan stage upload SARIF to code scanning.
+`actions: read` is required for SARIF upload from private repositories. Fork
+pull requests cannot receive `security-events: write`; the scan gate still
+runs and SARIF remains in the `scan-results` artifact, but GitHub code scanning
+upload is skipped for those runs.
 
 Non-container consumers set no image options. A single-container consumer adds
 `packages: write` to the calling job and the image input:
@@ -73,8 +88,10 @@ Non-container consumers set no image options. A single-container consumer adds
 jobs:
   ci:
     permissions:
+      actions: read
       contents: read
       packages: write
+      security-events: write
     uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
     with:
       image_name: my-app
@@ -90,6 +107,10 @@ Inputs:
 | `image_context` | no | `.` | Docker build context relative to the repository root |
 | `image_target` | no | empty | Optional Docker build target |
 | `image_platform` | no | `linux/amd64` | Single Docker build platform |
+| `scan_severity` | no | `high,critical` | Comma-separated blocking vulnerability severities |
+| `scan_ignore_unfixed` | no | `true` | Ignore findings without a fixed version |
+| `vex_file` | no | `.vex/vex.json` | Git-tracked OpenVEX file; missing default file means no exemptions |
+| `vex_max_age_days` | no | `365` | Maximum age of the VEX document timestamp |
 
 Outputs:
 
@@ -99,6 +120,14 @@ Outputs:
 | `image_ref` | Pushed image reference without a tag |
 | `image_tag` | `sha-<short>` tag |
 | `image_digest` | Registry manifest digest to scan, attest, and promote |
+| `has_scan` | `true` when the scan stage produced results |
+| `scan_target` | Immutable image reference or repository-relative path scanned |
+| `scan_artifact` | Artifact name containing SBOMs, reports, and the summary |
+| `sbom_spdx` | SPDX SBOM filename inside the scan artifact |
+| `sbom_cyclonedx` | CycloneDX SBOM filename inside the scan artifact |
+| `trivy_report` | Trivy JSON filename inside the scan artifact |
+| `sarif` | SARIF filename inside the scan artifact; empty when unavailable |
+| `has_sarif` | `true` when SARIF was generated |
 
 The pipeline currently:
 
@@ -113,12 +142,68 @@ The pipeline currently:
   the digest. The image job does not run consumer tasks, so the Dockerfile and
   context must be self-contained; use a multi-stage Dockerfile when the image
   needs build steps.
+- `scan`: generates SPDX and CycloneDX SBOMs, runs the blocking Trivy
+  vulnerability gate, converts results to SARIF, and uploads `scan-results`
+  artifacts. Container targets use `image_ref@image_digest`; non-container
+  targets use `ci:scan-target` or the repository root. The optional OSV advisory
+  scan is a secondary, non-blocking signal.
 
-`scan`, `attest`, `verify`, and `publish` are not implemented yet. Consumers pin
-the protected `@v1` tag, or a full SHA for stronger immutability. Breaking
-contract changes require a new major version.
+`attest`, `verify`, and `publish` are not implemented yet. Consumers pin the
+protected `@v1` tag, or a full SHA for stronger immutability. Breaking contract
+changes require a new major version.
 
-## 5. Container build constraints
+## 5. Scan policy and VEX
+
+The scan stage produces `sbom.spdx.json` and `sbom.cyclonedx.json`, a Trivy JSON
+report, SARIF, an optional OSV advisory report, and `summary.md` in the
+`scan-results` artifact (7-day retention). The blocking verdict is Trivy's
+vulnerability result against the image digest or, for non-container targets, the
+generated CycloneDX SBOM. The OSV scan is advisory only and never changes it.
+
+The default policy blocks `high,critical` findings and applies
+`--ignore-unfixed` deliberately. Both are inputs so a consumer can make the
+policy stricter or include unfixed findings, but neither can silently downgrade
+the gate to warnings. Scanner config discovery is disabled: consumer
+`.syft.yaml`/`.trivy.yaml` files and Trivy ignore files (`.trivyignore`) are
+ignored, so VEX is the only exemption mechanism.
+
+VEX exemptions are Git-tracked OpenVEX documents. The default path is
+`.vex/vex.json`; a missing default file means no exemptions. A configured
+non-default path that does not exist is an error. The document must have an
+RFC3339 UTC `timestamp` no older than `vex_max_age_days` (maximum 36500). An
+expired or malformed document fails before scanning. `not_affected` statements require a
+justification and `affected`/`under_investigation` never exempt a finding.
+Trivy matches statements to the scanner's vulnerability ID and package URL
+(PURL) or subcomponent and applies the fixed-version rule; a statement that
+does not match the product does not suppress the finding.
+
+```json
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.invalid/vex/my-app",
+  "author": "my-team",
+  "timestamp": "2026-12-14T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {"name": "CVE-2026-0001"},
+      "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path"
+    }
+  ]
+}
+```
+
+Keep VEX files and SBOM inputs free of secrets. The scan job receives no
+consumer secrets. It runs with `actions: read`, `contents: read`, and
+`security-events: write`, plus `packages: read` for container scans. For GHCR,
+it passes `github.token` through the environment and logs in with
+`--password-stdin`; the token never appears on a command line. Container
+consumers already grant `packages: write` to the calling job, which includes
+read access for the separate scan job.
+
+## 6. Container build constraints
 
 - Only GHCR images under the repository owner are supported. `image_name` is a
   lowercase path such as `my-app` or `team/my-app`; arbitrary registries are
@@ -136,10 +221,15 @@ contract changes require a new major version.
 - `image_context` and `dockerfile` must stay inside the repository.
 - The `sha-<short>` tag is immutable by convention only. Downstream stages and
   consumers use `image_digest`; promotion re-tags that digest without rebuilding.
+- The scan stage pulls `image_ref@image_digest` from the registry, so the image
+  must be readable by the runner. It never scans the mutable tag.
+- Build-job files are not present in the separate scan job. Non-container
+  consumers that scan built output must use a `ci:scan-target` task that creates
+  or locates that output in the scan checkout, or scan committed inputs.
 - Pin base images by `@sha256` in the Dockerfile. `pin-lint` rejects floating
   image tags.
 
-## 6. Consumer responsibilities
+## 7. Consumer responsibilities
 
 Consumers own:
 
@@ -152,7 +242,7 @@ Consumers own:
 Consumers do not need to copy platform gates, pin tool versions in workflow
 YAML, or create a `CONTRACT.md` file.
 
-## 7. Required repository hygiene
+## 8. Required repository hygiene
 
 - `mise.toml` includes the ci-gates baseline manifest.
 - `mise.lock` is committed and matches the manifest.
