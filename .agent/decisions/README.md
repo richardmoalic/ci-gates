@@ -21,6 +21,7 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | [0009](0009-platform-release-separation.md) | Separate platform release from the consumer pipeline | Accepted |
 | [0010](0010-vulnerability-gate-and-vex.md) | Vulnerability gate and OpenVEX policy | Accepted |
 | [0011](0011-keyless-attestation-and-provenance.md) | Keyless attestation and SLSA provenance for container digests | Accepted |
+| [0012](0012-in-run-verification-and-digest-promotion.md) | In-run verification and immutable digest promotion | Accepted |
 
 ## Open product decisions
 

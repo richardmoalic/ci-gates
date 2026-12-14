@@ -43,6 +43,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0009 | Separate platform release from the consumer pipeline |
 | 0010 | Vulnerability gate and OpenVEX policy |
 | 0011 | Keyless attestation and SLSA provenance |
+| 0012 | In-run verification and immutable digest promotion |
 
 ---
 
@@ -76,7 +77,7 @@ consumer .github/workflows/ci.yml (thin, @v1)
 - **quality:** commit hygiene, lint, pin-lint, lock-check, contract check.
 - **secret-scan:** full history; fail fast. **build:** `ci:build`/`ci:test`, optional container -> `sha-<short>`.
 - **scan:** SBOM (SPDX+CycloneDX), vuln gate + VEX, SARIF. **attest:** sign digest + provenance (protected refs only).
-- **verify:** in-run smoke check. **publish:** validate + re-tag digest, no rebuild.
+- **verify:** in-run smoke check (`cosign verify` + SLSA statement validation under a pinned certificate identity). **publish:** validate + re-tag the digest on protected Git tags, no rebuild.
 
 Every job installs locked tools first: `./bin/mise install --locked`.
 

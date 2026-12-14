@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest` | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest`, `verify`, `publish` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
@@ -80,6 +80,26 @@ when it should.
   writes outputs/summary/provenance without secrets, and fails actionably on
   login, signing, attestation, or missing tools. Tests use fake cosign and Docker
   binaries and do not contact Sigstore, Rekor, GHCR, or OIDC.
+- `verify`: pins the Fulcio certificate identity to the platform `attest.yml`
+  workflow path and the GitHub OIDC issuer, pins the caller repository, ref,
+  commit, and event through the certificate claims, and validates the image
+  ref/digest, GHCR owner, source ref/commit, and platform metadata; rejects
+  missing/mismatched inputs, tagged references, malformed digests, pull-request
+  refs, empty/malformed attestations, a different subject digest, a different
+  source commit, and a different builder; logs in with the token on stdin,
+  removes the token/actor before cosign runs, and scrubs
+  `COSIGN_*`/`SIGSTORE_*`/`TUF_*`/`CRANE_*` environment configuration; writes a
+  sanitized report, summary, and outputs; and fails actionably on login,
+  signature, attestation, or missing-tool errors. Tests use fake cosign and crane
+  binaries and do not contact Sigstore, Rekor, GHCR, or OIDC.
+- `publish`: promotes only a validated GHCR digest on a protected Git tag; rejects
+  unprotected refs, branch refs, a target tag that differs from the checked-out
+  tag, `latest`, `sha-*`, invalid OCI tags, missing/mismatched image inputs, and
+  images outside the owner; refuses to overwrite an existing tag at a different
+  digest; treats the same digest as idempotent; fails when inspection, login,
+  copy, or the post-promotion digest check fails; logs in with the token on
+  stdin; and writes report, summary, and outputs without secrets. Tests use a
+  fake crane binary and do not contact GHCR.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
@@ -111,11 +131,17 @@ pipeline ref is protected; its job has only `contents: read`, `packages: write`,
 and `id-token: write`, stages its script outside the workspace, removes the
 platform checkout before signing, and repeats the protected-ref check in the
 script. Non-container and unprotected runs skip without using signing
-permissions. Static validation confirms the permission split, skip conditions,
-and output wiring but cannot prove GHCR accepts signatures or GitHub issues an
-OIDC token; fixture consumers and same-repository protected-ref runs must cover
+permissions. The verify stage is read-only (`contents: read`, `packages: read`),
+stages its script outside the workspace, and runs only after a successful
+attestation. The publish stage is called only on protected Git tags after
+verification; it has only `contents: read` and `packages: write`, re-runs
+verification before promoting, and refuses to overwrite a release tag. Static
+validation confirms the permission split, skip conditions, and output wiring but
+cannot prove GHCR accepts signatures, GitHub issues an OIDC token, or a tag is
+promoted; fixture consumers and same-repository protected-tag runs must cover
 those end to end. Fork PRs cannot receive `security-events: write` or push
-images, so SARIF stays in the run artifact and attestation is skipped there.
+images, so SARIF stays in the run artifact and attestation/promotion are skipped
+there.
 
 Fixture consumer repositories remain the end-to-end gate. Until they land, the
 stage workflows are statically checked only; do not treat actionlint success as
@@ -126,7 +152,7 @@ proof that a consumer pipeline ran.
 | Fixture | Shape | Proves |
 |---|---|---|
 | `app` | Non-container application (`image_name` empty) | Build/test pass; image job skips cleanly |
-| `single-image` | One container image | Build → image push → dual SBOM → scan → attest → promote digest |
+| `single-image` | One container image | Build → image push → dual SBOM → scan → attest → verify → promote digest |
 | `multi-image` | Matrix of images | Per-target build/scan/attest and digest outputs |
 | `negative-cve` | HIGH/CRITICAL finding without VEX | Gate fails and SARIF is retained |
 | `negative-vex` | Invalid or expired VEX | Gate fails before scan with an actionable message |
@@ -170,4 +196,4 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012.

@@ -88,19 +88,38 @@ workflow token is removed from the environment before cosign runs. The
 provenance predicate is written to an `attest-results` audit artifact, while the
 registry digest and its signatures/attestations remain the contract.
 
+The `verify` stage is a read-only smoke check. It pins the Fulcio certificate
+identity to the platform repository's `attest.yml` workflow path and the GitHub
+OIDC issuer, and pins the caller repository, ref, commit, and event through the
+certificate claims. It runs `cosign verify` and
+`cosign verify-attestation --type slsaprovenance`, then validates the in-toto
+statement's subject digest, exact builder commit, build type, and source
+ref/commit. The job has only `contents: read` and `packages: read`, and writes a
+sanitized `verify-results` artifact. It is not evidence of trustworthiness;
+independent consumer verification remains the real trust path.
+
+The `publish` stage promotes `image_ref@image_digest` to the protected Git tag.
+It re-runs the same signature/provenance verification in the publish job, rejects
+non-tag refs, `latest`, and `sha-*` targets, refuses to overwrite a tag that
+already points at a different digest, copies with
+`crane copy --no-clobber`, and requires the promoted tag to resolve back to the
+verified digest. Re-promoting the same digest is idempotent. The job has only
+`contents: read` and `packages: write`; it runs no consumer tasks, receives no
+`id-token`, and never rebuilds.
+
 ## 3. Repository shape
 
 ```text
 .github/workflows/
-  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan -> attest)
+  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan -> attest -> verify -> publish)
   quality.yml           # implemented: internal stage
   secret-scan.yml       # implemented: internal stage
   build.yml             # implemented: build/test stage
   image.yml             # implemented: optional container image stage
   scan.yml              # implemented: SBOM, vuln/VEX gate, SARIF stage
   attest.yml            # implemented: keyless signing + SLSA provenance stage
-  verify.yml            # planned: in-run and consumer verification
-  publish.yml           # planned: immutable digest promotion
+  verify.yml            # implemented: in-run signature/provenance smoke check
+  publish.yml           # implemented: immutable digest promotion
   ci.yml                # implemented: platform self-CI quality
   codeql.yml            # implemented: platform CodeQL
   self-test.yml         # planned: fixture E2E and negative gates
@@ -118,6 +137,8 @@ scripts/
   build-image.sh        # implemented: build/push the optional GHCR image
   scan.sh               # implemented: target resolution, SBOM, VEX, vuln gate, SARIF
   attest.sh             # implemented: validate, sign, attach provenance, outputs
+  verify.sh             # implemented: pin keyless identity, verify signature and SLSA statement
+  publish.sh            # implemented: protected-tag digest promotion without rebuild
   run-manifest.sh       # implemented: write ci-tools.json
 docs/
   architecture.md       # this document
@@ -140,13 +161,14 @@ Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
 The current entry pipeline composes `quality`, `secret-scan`, `build`, `scan`,
-and `attest`. The verification and publication stages are implemented in later
-increments. `ci:build` and `ci:test` always execute. The optional `image`
+`attest`, `verify`, and `publish`; consumer independent verification remains a
+later increment. `ci:build` and `ci:test` always execute. The optional `image`
 job is a separate workflow and caller job, so only container consumers grant
 `packages: write`; it builds a self-contained Dockerfile without running
 consumer tasks. The scan job stages its script outside the workspace and
 removes the platform checkout before scanning so `.ci-gates` cannot enter the
-SBOM or vulnerability report.
+SBOM or vulnerability report. Verification and publication stage their scripts
+outside the workspace as well; publication runs only on protected Git tags.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -193,8 +215,8 @@ workflow outside the platform pipeline.
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
-| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan`, `attest` | Implemented |
-| `verify`, `publish` | Planned |
+| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `publish` | Implemented |
+| Consumer verification workflow | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
@@ -210,3 +232,4 @@ workflow outside the platform pipeline.
 - ADR-0009: separate platform release from the consumer pipeline
 - ADR-0010: vulnerability gate and OpenVEX policy
 - ADR-0011: keyless attestation and SLSA provenance
+- ADR-0012: in-run verification and immutable digest promotion

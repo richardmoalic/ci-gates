@@ -1,9 +1,10 @@
 # Consumer Onboarding & Contract
 
 Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
-currently implements `quality`, `secret-scan`, `build`, `scan`, and `attest`;
-the verification and release stages are planned. Do not adopt the pipeline for
-production release builds until `verify` and `publish` land.
+implements `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, and
+`publish`; the independent consumer verification workflow and guide are planned.
+Do not adopt the pipeline for production release builds until the consumer
+verification workflow lands.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -89,6 +90,14 @@ signing only happens on protected branches/tags and after the scan gate passes.
 classic branch/tag protection. Protect the release branches and tags; without a
 protection rule, attestation skips even on `main` or a version tag.
 
+The pipeline builds, scans, attests, and smoke-verifies container images on
+protected branches and tags. Publication is limited to protected Git tags: when
+the caller workflow runs on `refs/tags/<tag>` (for example a tag push or a
+release event), the `publish` stage promotes the verified digest to that exact
+Git tag. Protect release tags and make the consumer workflow trigger on them;
+unprotected tags skip publication, and the publisher refuses to overwrite a tag
+pointing at a different digest.
+
 ```yaml
 jobs:
   ci:
@@ -139,6 +148,17 @@ Outputs:
 | `builder_id` | SLSA builder identity recorded in provenance |
 | `provenance_file` | Provenance filename inside the attest artifact |
 | `attestation_artifact` | Artifact name containing provenance and summary |
+| `has_verification` | `true` when the signature and SLSA provenance were verified; empty when skipped |
+| `verified_digest` | Full image reference including the verified digest |
+| `certificate_identity` | Pinned Fulcio certificate identity pattern used for verification |
+| `oidc_issuer` | Pinned OIDC issuer used for verification |
+| `verification_artifact` | Artifact name containing the verification report and summary |
+| `published` | `true` when the verified digest was promoted to the release tag; empty when skipped |
+| `publish_mode` | `created` or `unchanged` when an existing tag already pointed at the digest |
+| `published_ref` | Full image reference including the immutable release tag |
+| `published_digest` | Digest resolved from the promoted release tag |
+| `published_tag` | Immutable release tag applied to the digest |
+| `publish_artifact` | Artifact name containing the publish report and summary |
 
 The pipeline currently:
 
@@ -164,10 +184,23 @@ The pipeline currently:
   `has_attestation`, `signed_digest`, `builder_id`, and related outputs. It does
   not run consumer tasks, does not receive consumer secrets, and skips cleanly
   for non-container consumers and unprotected refs.
+- `verify`: in-run smoke check after attestation. It pins the Fulcio certificate
+  identity to the platform `attest.yml` workflow path and the GitHub OIDC issuer,
+  pins the caller repository, ref, commit, and event through the certificate
+  claims, verifies the signature and SLSA provenance, and validates the
+  statement's digest, exact builder commit, build type, and source ref/commit.
+  It is read-only (`contents: read`, `packages: read`) and uploads
+  `verify-results`. This is a smoke check, not the independent consumer trust
+  path.
+- `publish`: on protected Git tags, re-verifies the signature and provenance,
+  rejects non-tag refs, `latest`, and `sha-*` tags, and promotes
+  `image_ref@image_digest` to the Git tag with `crane copy --no-clobber` without
+  rebuilding. It refuses to overwrite a tag at a different digest, treats the
+  same digest as an idempotent success, and requires the promoted tag to resolve
+  back to the verified digest before uploading `publish-results`.
 
-`verify` and `publish` are not implemented yet. Consumers pin the protected
-`@v1` tag, or a full SHA for stronger immutability. Breaking contract changes
-require a new major version.
+Consumers pin the protected `@v1` tag, or a full SHA for stronger immutability.
+Breaking contract changes require a new major version.
 
 ## 5. Scan policy and VEX
 
@@ -240,6 +273,11 @@ read access for the separate scan job.
 - `image_context` and `dockerfile` must stay inside the repository.
 - The `sha-<short>` tag is immutable by convention only. Downstream stages and
   consumers use `image_digest`; promotion re-tags that digest without rebuilding.
+- Release tags are write-once. `publish` runs only on a protected Git tag and
+  promotes to that tag; it fails if the tag already points at a different digest
+  and never moves a published tag. Roll back by reverting to a prior immutable
+  tag, not by rewriting the broken one. Release tag names must also be valid OCI
+  tags (letters, digits, `.`, `_`, `-`; no `/`).
 - The scan stage pulls `image_ref@image_digest` from the registry, so the image
   must be readable by the runner. It never scans the mutable tag.
 - Build-job files are not present in the separate scan job. Non-container
@@ -277,3 +315,4 @@ YAML, or create a `CONTRACT.md` file.
 - ADR-0002: consumer task contract over language detection
 - ADR-0005: immutability gate and immutable digest promotion
 - ADR-0009: separate platform release from the consumer pipeline
+- ADR-0012: in-run verification and immutable digest promotion
