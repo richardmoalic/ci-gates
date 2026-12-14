@@ -57,7 +57,7 @@ fixture-consumer E2E, and post-v1 VEX formats/tooling.
 - [x] Update onboarding, architecture, security, testing, traps, AGENTS, and
       branch plan
 - [x] Run full local checks
-- [ ] Commit, push, and open PR
+- [x] Commit, push, and open PR #11
 
 ## Checks
 
@@ -90,3 +90,27 @@ Trivy DB scan, SARIF upload on GitHub, and arm64 reproducibility.
 - Add multi-image/matrix scan artifacts and categories.
 - Revisit SARIF publishing for fork pull requests.
 - Add integration coverage for private GHCR auth and live Trivy VEX matching.
+
+## History snapshot
+
+Snapshot: 2026-12-14, after opening PR #11.
+
+- Base: `a3cf9fb feat: add build stage and optional image build (#10)`
+- Implementation commit: `c426123 feat: add SBOM, vulnerability, and VEX scan stage`
+- Diff vs `main`: 14 files changed, 1657 insertions(+), 40 deletions(-)
+- Status vs `main` at snapshot: 1 ahead, 0 behind; branch pushed and PR #11
+  open against `main`.
+- This planning update records the PR and adds this history cache; it does not
+  change scan behavior.
+- Required checks: `quality` and `CodeQL` are expected on PR #11; verify after
+  the planning commit is pushed.
+
+### PR #11 state
+
+- URL: https://github.com/richardmoalic/ci-gates/pull/11
+- Title: `feat: add SBOM, vulnerability, and VEX scan stage`
+- Base: `main`; head: `feat/scan-stage`
+- Local validation: full 79-test script suite, targeted 29 scan cases, and all
+  static/pin/secret checks listed above.
+- Remaining review focus: real consumer E2E, live Trivy DB/VEX matching, GHCR
+  pull, SARIF upload, and arm64 reproducibility.
