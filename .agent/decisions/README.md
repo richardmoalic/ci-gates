@@ -19,6 +19,7 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | [0007](0007-trunk-based-least-privilege.md) | Trunk-based branching and least-privilege defaults | Accepted |
 | [0008](0008-local-workflow-testing-with-act.md) | Local workflow testing with act | Accepted |
 | [0009](0009-platform-release-separation.md) | Separate platform release from the consumer pipeline | Accepted |
+| [0010](0010-vulnerability-gate-and-vex.md) | Vulnerability gate and OpenVEX policy | Accepted |
 
 ## Open product decisions
 
@@ -26,7 +27,6 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 |---|---|---|---|
 | D-1 | Consumer reference style: moving `@v1` tag vs full SHA | `@v1` for internal `ci-gates` (Renovate-friendly, tag-protected); full SHA mandatory for third-party actions | M1 |
 | D-2 | Platform hosting: dedicated `ci-gates` repo vs org `.github` repo | Dedicated `ci-gates` repository for clean semver and self-testing | M1 |
-| D-3 | Default vuln gate policy: all HIGH vs `high,critical` + `--ignore-unfixed` | `high,critical` + `--ignore-unfixed` + Git-tracked VEX exemptions | M2 |
 | D-4 | Attestation granularity: artifact/image-level vs step-level | Artifact/image signing + SLSA provenance in v1; evaluate step-level post-v1 | M3 |
 | D-5 | Optional pre-baked tool images in v1 vs deferred | Design manifest cleanly from M1; ship pre-baked images only on offline/self-hosted demand | M4 |
 

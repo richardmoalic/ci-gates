@@ -59,16 +59,33 @@ The image job does not run consumer tasks, so Dockerfiles must be self-contained
 never grant `packages: write`. Container builds are single-platform in this
 increment; multi-platform and multi-image support are later additions.
 
+The `scan` stage runs after the build and optional image jobs. It scans
+`image_ref@image_digest` for container consumers and a repository path for
+non-container consumers, generating SPDX and CycloneDX SBOMs with Syft, gating
+Trivy findings from the image digest or the generated CycloneDX SBOM under the
+configured severity and unfixed policy, validating an OpenVEX document,
+converting JSON to SARIF, and uploading bounded artifacts. Scanners run from a
+temporary working directory with an explicit empty Syft config, `--config ""`
+and `--ignore-policy ""` for Trivy, and a scrubbed scanner environment, so
+consumer `.syft.yaml`/`.trivy.yaml`, `SYFT_*`/`TRIVY_*` env, and ignore files
+cannot alter the SBOM or gate. VEX remains the only exemption mechanism.
+The scan job needs `security-events: write` for SARIF and `packages: read` to
+pull private GHCR images; it logs in with the workflow token via stdin. Fork
+PRs keep SARIF in the run artifact because GitHub does not grant that permission
+to fork tokens.
+The optional OSV advisory scan runs only after the blocking gate passes and
+cannot change the verdict.
+
 ## 3. Repository shape
 
 ```text
 .github/workflows/
-  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build)
+  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan)
   quality.yml           # implemented: internal stage
   secret-scan.yml       # implemented: internal stage
   build.yml             # implemented: build/test stage
   image.yml             # implemented: optional container image stage
-  scan.yml              # planned: internal stage
+  scan.yml              # implemented: SBOM, vuln/VEX gate, SARIF stage
   attest.yml            # planned: internal stage
   verify.yml            # planned: in-run and consumer verification
   publish.yml           # planned: immutable digest promotion
@@ -87,8 +104,8 @@ scripts/
   contract-check.sh     # implemented: validate required ci:* tasks
   commit-lint.sh        # implemented: validate HEAD or a commit range
   build-image.sh        # implemented: build/push the optional GHCR image
+  scan.sh               # implemented: target resolution, SBOM, VEX, vuln gate, SARIF
   run-manifest.sh       # implemented: write ci-tools.json
-  vex-gate.sh           # planned only if VEX matching is non-trivial
 docs/
   architecture.md       # this document
   onboarding.md         # consumer contract and onboarding
@@ -109,11 +126,14 @@ through the consumer's committed `bin/mise`, which provides the locked tools.
 Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
-The current entry pipeline composes `quality`, `secret-scan`, and `build`. The
-remaining stages are implemented in later increments. `ci:build` and `ci:test`
-always execute. The optional `image` job is a separate workflow and caller job,
-so only container consumers grant `packages: write`; it builds a self-contained
-Dockerfile without running consumer tasks.
+The current entry pipeline composes `quality`, `secret-scan`, `build`, and
+`scan`. The signing, verification, and publication stages are implemented in
+later increments. `ci:build` and `ci:test` always execute. The optional `image`
+job is a separate workflow and caller job, so only container consumers grant
+`packages: write`; it builds a self-contained Dockerfile without running
+consumer tasks. The scan job stages its script outside the workspace and
+removes the platform checkout before scanning so `.ci-gates` cannot enter the
+SBOM or vulnerability report.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -146,10 +166,11 @@ workflow outside the platform pipeline.
   required for the architecture and must not bypass the lockfile.
 - `scripts/pin-lint.sh` is required because it has custom gate logic and needs
   negative/positive tests.
-- `scripts/vex-gate.sh` is justified only if VEX matching is more than a thin
-  scanner/conftest invocation.
-- An `sbom.sh` wrapper is unnecessary unless it is reused or needs unit tests;
-  inline SBOM commands are preferred.
+- `scripts/scan.sh` is required because target resolution, dual SBOMs, VEX
+  policy, gate verdicts, SARIF conversion, and outputs need positive/negative
+  tests. VEX matching itself is delegated to Trivy; a separate policy engine is
+  not justified yet.
+- An `sbom.sh` wrapper is unnecessary; Syft runs in `scan.sh`.
 
 ## 6. Implementation status
 
@@ -158,9 +179,9 @@ workflow outside the platform pipeline.
 | `mise` substrate, wrapper, lockfile | Implemented |
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
-| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build | Implemented |
-| `pipeline.yml`, `quality`, `secret-scan`, `build` | Implemented |
-| `scan`, `attest`, `verify`, `publish` | Planned |
+| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
+| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan` | Implemented |
+| `attest`, `verify`, `publish` | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
@@ -174,3 +195,4 @@ workflow outside the platform pipeline.
 - ADR-0006: two-level trust boundary
 - ADR-0008: local workflow testing with act
 - ADR-0009: separate platform release from the consumer pipeline
+- ADR-0010: vulnerability gate and OpenVEX policy
