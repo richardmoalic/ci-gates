@@ -107,17 +107,21 @@ Trivy DB scan, SARIF upload on GitHub, and arm64 reproducibility.
 
 ## History snapshot
 
-Snapshot: 2026-12-14, after opening PR #11.
+Snapshot: 2026-12-14, after review hardening and before merge.
 
 - Base: `a3cf9fb feat: add build stage and optional image build (#10)`
 - Implementation commit: `c426123 feat: add SBOM, vulnerability, and VEX scan stage`
-- Diff vs `main`: 14 files changed, 1657 insertions(+), 40 deletions(-)
-- Status vs `main` at snapshot: 1 ahead, 0 behind; branch pushed and PR #11
-  open against `main`.
+- Review hardening: `5afc29c fix: harden scan gate after review`
+- Additional commits: `0ad78e9 docs: record scan stage history and PR`,
+  `11751a0 docs: record passing scan stage checks`
+- Diff vs `main`: run `git diff --stat main...HEAD` for the final aggregate.
+- Status vs `main` at snapshot: branch pushed and PR #11 open against `main`.
 - This planning update records the PR and adds this history cache; it does not
   change scan behavior.
 - Required checks: `quality` and `CodeQL` passed on PR #11; merge state is
   `CLEAN`.
+- Review: `review-muse` found no merge-blocking issues at `5afc29c` and
+  recommended merging.
 
 ### PR #11 state
 
@@ -127,7 +131,7 @@ Snapshot: 2026-12-14, after opening PR #11.
 - Local validation before review fixes: full 79-test script suite and targeted
   29 scan cases. After review fixes: full 88-test suite, 38 scan cases, and all
   static/pin/secret checks listed above.
-- GitHub checks at `0ad78e9`: `quality` passed, `CodeQL` passed, merge state
+- GitHub checks at `5afc29c`: `quality` passed, `CodeQL` passed, merge state
   `CLEAN`.
 - Remaining review focus: real consumer E2E, live Trivy DB/VEX matching, GHCR
   pull, SARIF upload, and arm64 reproducibility.
