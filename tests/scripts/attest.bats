@@ -143,7 +143,7 @@ make_minimal_tool_path() {
 	[[ "$(cat "$ATTEST_OUTPUT_DIR/summary.md")" == *"$IMAGE_DIGEST"* ]]
 }
 
-@test "generates a complete provenance predicate without secrets" {
+@test "generates a provenance predicate with explicit completeness gaps" {
 	run bash "$REPO_ROOT/scripts/attest.sh"
 
 	[ "$status" -eq 0 ]

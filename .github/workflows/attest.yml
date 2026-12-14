@@ -47,7 +47,7 @@ jobs:
     # An image is required. Signing is allowed only for protected branches/tags;
     # non-container and unprotected-ref calls skip without write permissions
     # being used. The script repeats the protected-ref check.
-    if: ${{ (inputs.image_ref != '' || inputs.image_digest != '') && github.ref_protected }}
+    if: ${{ inputs.image_ref != '' && inputs.image_digest != '' && github.ref_protected }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
