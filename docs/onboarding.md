@@ -164,18 +164,20 @@ The default policy blocks `high,critical` findings and applies
 `--ignore-unfixed` deliberately. Both are inputs so a consumer can make the
 policy stricter or include unfixed findings, but neither can silently downgrade
 the gate to warnings. Scanner config discovery is disabled: consumer
-`.syft.yaml`/`.trivy.yaml` files and Trivy ignore files (`.trivyignore`) are
-ignored, so VEX is the only exemption mechanism.
+`.syft.yaml`/`.trivy.yaml` files, `SYFT_*`/`TRIVY_*` environment configuration,
+and Trivy ignore files (`.trivyignore`) are ignored, so VEX is the only
+exemption mechanism.
 
 VEX exemptions are Git-tracked OpenVEX documents. The default path is
-`.vex/vex.json`; a missing default file means no exemptions. A configured
-non-default path that does not exist is an error. The document must have an
-RFC3339 UTC `timestamp` no older than `vex_max_age_days` (maximum 36500). An
-expired or malformed document fails before scanning. `not_affected` statements require a
-justification and `affected`/`under_investigation` never exempt a finding.
-Trivy matches statements to the scanner's vulnerability ID and package URL
-(PURL) or subcomponent and applies the fixed-version rule; a statement that
-does not match the product does not suppress the finding.
+`.vex/vex.json`; a missing default file (including `./.vex/vex.json`) means no
+exemptions. A configured non-default path that does not exist is an error. The
+document must have the required OpenVEX document fields, an RFC3339 UTC
+`timestamp` no older than `vex_max_age_days` (maximum 36500), and no future
+timestamp. `not_affected` statements require a supported OpenVEX justification;
+`affected` statements require an `action_statement`; `under_investigation` never
+exempts a finding. Trivy matches statements to the scanner's vulnerability ID
+and package URL (PURL) or subcomponent and applies the fixed-version rule; a
+statement that does not match the product does not suppress the finding.
 
 ```json
 {

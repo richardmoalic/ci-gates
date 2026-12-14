@@ -57,14 +57,17 @@ when it should.
   invalid severities, and unavailable scanners; generates SPDX and CycloneDX
   SBOMs; gates the generated CycloneDX SBOM for non-container targets and the
   image digest for containers; passes `--ignore-unfixed`, severity, disabled
-  ignore files, and VEX arguments to Trivy; logs in to GHCR with the token on
+  ignore files, an empty ignore policy, and VEX arguments to Trivy; scrubs
+  scanner config environment variables; logs in to GHCR with the token on
   stdin and keeps it out of `ci:scan-target`; runs scanners outside the
   consumer workspace with empty configs; converts JSON to SARIF; writes outputs
   and a summary; fails on unexempted findings; and keeps OSV advisory failures
-  non-blocking. VEX fixtures cover a valid `not_affected` statement, a
-  missing justification, an invalid status, an expired timestamp, a non-UTC
-  timestamp, and untracked or modified VEX files. Tests use fake scanners and
-  do not contact registries or vulnerability databases.
+  and missing reports non-blocking. VEX fixtures cover a valid `not_affected`
+  statement, missing/unsupported justifications, missing document fields, an
+  invalid status, an `affected` statement without an action, expired, future,
+  and non-UTC timestamps, custom/missing/default VEX paths, and untracked or
+  modified VEX files. Tests use fake scanners and do not contact registries or
+  vulnerability databases.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,

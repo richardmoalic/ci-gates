@@ -46,6 +46,7 @@ setup() {
 	export TRIVY_CONVERT_FAIL="false"
 	export SYFT_FAIL="false"
 	export OSV_EXIT_CODE="0"
+	export OSV_SKIP_OUTPUT="false"
 	export MISE_SCAN_TARGET="dist"
 }
 
@@ -59,6 +60,7 @@ set -euo pipefail
 
 printf '%s\n' "$*" >>"$SYFT_ARGS_FILE"
 printf 'cwd=%s\n' "$PWD" >>"$SYFT_ARGS_FILE"
+printf 'syft_config=%s\n' "${SYFT_CONFIG:-}" >>"$SYFT_ARGS_FILE"
 
 if [[ "${SYFT_FAIL:-false}" == "true" ]]; then
 	exit 1
@@ -83,6 +85,7 @@ set -euo pipefail
 
 printf '%s\n' "$*" >>"$TRIVY_ARGS_FILE"
 printf 'cwd=%s\n' "$PWD" >>"$TRIVY_ARGS_FILE"
+printf 'trivy_ignore_policy=%s\n' "${TRIVY_IGNORE_POLICY:-}" >>"$TRIVY_ARGS_FILE"
 
 command="${1:-}"
 shift || true
@@ -153,7 +156,9 @@ while (($#)); do
 	esac
 done
 
-printf '%s\n' '{"results":[]}' >"$output"
+if [[ "${OSV_SKIP_OUTPUT:-false}" != "true" ]]; then
+	printf '%s\n' '{"results":[]}' >"$output"
+fi
 exit "${OSV_EXIT_CODE:-0}"
 SH
 	chmod +x "$dir/osv-scanner"
@@ -190,7 +195,7 @@ SH
 
 write_vex_file() {
 	local status="${1:-not_affected}" justification="${2-vulnerable_code_not_in_execute_path}"
-	local timestamp="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+	local timestamp="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" action_statement="${4:-}"
 
 	cat >.vex/vex.json <<JSON
 {
@@ -204,7 +209,8 @@ write_vex_file() {
       "vulnerability": {"name": "CVE-2026-0001"},
       "products": [{"@id": "pkg:npm/lodash@4.17.20"}],
       "status": "$status",
-      "justification": "$justification"
+      "justification": "$justification"${action_statement:+,
+      "action_statement": "$action_statement"}
     }
   ]
 }
@@ -234,6 +240,7 @@ write_vex() {
 	grep -Fq -- 'sbom' "$TRIVY_ARGS_FILE"
 	grep -Fq -- '--scanners vuln' "$TRIVY_ARGS_FILE"
 	grep -Fq -- '--ignorefile' "$TRIVY_ARGS_FILE"
+	grep -Fq -- '--ignore-policy' "$TRIVY_ARGS_FILE"
 	grep -Fq -- '--config' "$TRIVY_ARGS_FILE"
 	grep -Fq -- 'syft-empty.yaml' "$SYFT_ARGS_FILE"
 	! grep -Fq -- "cwd=$REPO" "$SYFT_ARGS_FILE"
@@ -415,7 +422,7 @@ write_vex() {
 	[ ! -s "$OSV_ARGS_FILE" ]
 }
 
-@test "passes a valid OpenVEX document to Trivy and records the exemption" {
+@test "passes a valid OpenVEX document to Trivy and records the statement" {
 	write_vex
 
 	run bash "$REPO_ROOT/scripts/scan.sh"
@@ -445,13 +452,56 @@ write_vex() {
 	[[ "$output" == *"VEX_FILE must match the committed file"* ]]
 }
 
+@test "scrubs scanner configuration environment" {
+	export SYFT_CONFIG="$BATS_TEST_TMPDIR/syft.yaml"
+	export TRIVY_IGNORE_POLICY="$BATS_TEST_TMPDIR/policy.rego"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 0 ]
+	grep -Fxq 'syft_config=' "$SYFT_ARGS_FILE"
+	grep -Fxq 'trivy_ignore_policy=' "$TRIVY_ARGS_FILE"
+	grep -Fq -- '--ignore-policy' "$TRIVY_ARGS_FILE"
+}
+
+@test "treats the ./ default VEX path as optional" {
+	export VEX_FILE="./.vex/vex.json"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 0 ]
+	[[ "$(cat "$SCAN_OUTPUT_DIR/summary.md")" == *'VEX: none'* ]]
+}
+
+@test "uses a committed custom VEX path" {
+	write_vex
+	cp .vex/vex.json .vex/custom.json
+	git -C "$REPO" add .vex/custom.json
+	git -C "$REPO" commit -q -m "add custom vex"
+	export VEX_FILE=".vex/custom.json"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 0 ]
+	grep -Fq -- "--vex $REPO/.vex/custom.json" "$TRIVY_ARGS_FILE"
+}
+
+@test "rejects a missing custom VEX path" {
+	export VEX_FILE=".vex/missing.json"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VEX_FILE does not exist"* ]]
+}
+
 @test "rejects a not_affected VEX statement without a justification" {
 	write_vex not_affected ""
 
 	run bash "$REPO_ROOT/scripts/scan.sh"
 
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"not_affected statements require a justification"* ]]
+	[[ "$output" == *"supported OpenVEX justification"* ]]
 	[ ! -s "$SYFT_ARGS_FILE" ]
 	[ ! -s "$TRIVY_ARGS_FILE" ]
 }
@@ -464,6 +514,46 @@ write_vex() {
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"VEX document expired"* ]]
 	[ ! -s "$TRIVY_ARGS_FILE" ]
+}
+
+@test "rejects an unsupported VEX justification" {
+	write_vex not_affected "because"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"supported OpenVEX justification"* ]]
+}
+
+@test "rejects an affected VEX statement without an action statement" {
+	write_vex affected
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"require an action_statement"* ]]
+}
+
+@test "rejects a VEX document without required OpenVEX fields" {
+	write_vex
+	jq 'del(."@context")' .vex/vex.json >.vex/vex.tmp
+	mv .vex/vex.tmp .vex/vex.json
+	git -C "$REPO" add .vex/vex.json
+	git -C "$REPO" commit -q -m "remove vex context"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"required document fields"* ]]
+}
+
+@test "rejects a future VEX timestamp" {
+	write_vex not_affected vulnerable_code_not_in_execute_path "2999-01-01T00:00:00Z"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VEX timestamp is in the future"* ]]
 }
 
 @test "rejects an invalid VEX status" {
@@ -519,6 +609,15 @@ write_vex() {
 
 	[ "$status" -eq 0 ]
 	! grep -Fq -- '--ignore-unfixed' "$TRIVY_ARGS_FILE"
+}
+
+@test "keeps a missing OSV report advisory" {
+	export OSV_SKIP_OUTPUT="true"
+
+	run bash "$REPO_ROOT/scripts/scan.sh"
+
+	[ "$status" -eq 0 ]
+	[[ "$(cat "$SCAN_OUTPUT_DIR/summary.md")" == *'no report'* ]]
 }
 
 @test "keeps a failing OSV advisory scan non-blocking" {

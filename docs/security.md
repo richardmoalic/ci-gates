@@ -64,8 +64,10 @@ Release jobs verify tool-download provenance where the distribution supports it.
 - Generate SPDX **and** CycloneDX SBOMs for every built target.
 - Run the vulnerability scanner against the SBOM/image with an explicit policy.
   Scanner config discovery is disabled: scanners run from a temporary working
-  directory, Syft gets an explicit empty config, Trivy gets `--config ""`, and
-  Trivy ignore files are disabled. VEX is the only exemption mechanism:
+  directory, Syft gets an explicit empty config, Trivy gets `--config ""` and
+  `--ignore-policy ""`, scanner `SYFT_*`/`TRIVY_*` environment configuration is
+  removed, and Trivy ignore files are disabled. VEX is the only exemption
+  mechanism:
   - Blocking severities: default `high,critical` (configurable per consumer).
   - `--ignore-unfixed` is applied deliberately and documented.
   - Only valid, in-scope VEX statements exempt a finding.
@@ -77,20 +79,23 @@ Release jobs verify tool-download provenance where the distribution supports it.
 ### 3.6 VEX policy
 
 v1 accepts Git-tracked OpenVEX documents at `.vex/vex.json` by default. The
-document must have an RFC3339 UTC `timestamp` and be no older than
-`vex_max_age_days` (default 365, maximum 36500). A malformed or expired document
-fails before scanning.
+document must have the required OpenVEX document fields, an RFC3339 UTC
+`timestamp` no older than `vex_max_age_days` (default 365, maximum 36500), and
+no future timestamp. `not_affected` statements require a supported OpenVEX
+justification; `affected` statements require an `action_statement`. A malformed,
+unsupported, future-dated, or expired document fails before scanning.
 
 A VEX statement exempts a finding only when all of the following hold:
 
 1. The statement matches the scanner's vulnerability ID and the SBOM component.
-2. Its status is `not_affected` with a justification, or `fixed` **and** the
-   deployed component version is at or above the fixed version. `affected` and
-   `under_investigation` never exempt.
+2. Its status is `not_affected` with a supported justification, or `fixed` and
+   the deployed component version is at or above the fixed version. `affected`
+   and `under_investigation` never exempt.
 3. It is not expired and applies to the product under test.
 
-Anything else fails the gate with an actionable message. Exemptions are recorded
-in the job summary so they are auditable.
+Anything else fails the gate with an actionable message. Matching, including
+PURL/subcomponent and fixed-version semantics, is delegated to Trivy. Supplied
+statements are recorded in the job summary so they are auditable.
 
 ### 3.7 Secrets handling
 

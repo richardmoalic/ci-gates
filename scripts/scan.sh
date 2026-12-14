@@ -16,6 +16,24 @@ image_digest="${IMAGE_DIGEST:-}"
 vex_input="${VEX_FILE:-.vex/vex.json}"
 vex_max_age_days="${VEX_MAX_AGE_DAYS:-365}"
 
+# A consumer mise.toml can add [env] variables. Remove scanner configuration
+# from the environment so the explicit CLI policy is the only configuration.
+# Keep the *_BIN overrides and fake-scanner controls used by the unit tests.
+scrub_scanner_environment() {
+	local var
+	while IFS= read -r var; do
+		case "$var" in
+		SYFT_BIN | TRIVY_BIN | OSV_SCANNER_BIN | DOCKER_BIN | MISE_BIN | JQ_BIN | \
+			SYFT_ARGS_FILE | TRIVY_ARGS_FILE | OSV_ARGS_FILE | DOCKER_ARGS_FILE | \
+			DOCKER_STDIN_FILE | SYFT_FAIL | TRIVY_FAIL | TRIVY_CONVERT_FAIL | \
+			TRIVY_EXIT_CODE | TRIVY_HAS_FINDINGS | TRIVY_SCAN_FAIL | OSV_EXIT_CODE | \
+			OSV_SKIP_OUTPUT) ;;
+		SYFT_* | TRIVY_* | OSV_SCANNER_*) unset "$var" ;;
+		esac
+	done < <(compgen -e || true)
+}
+scrub_scanner_environment
+
 # Capture the workflow token for registry login, then remove it from the
 # environment before any consumer task or scanner runs. Credentials reach the
 # scanners through a temporary Docker config, never through their environment.
@@ -33,6 +51,15 @@ fail() {
 warn() {
 	printf '::warning::%s\n' "$*" >&2
 }
+
+# Validate the VEX age policy even when no VEX document is present, and before
+# any arithmetic. At most five digits keeps the multiplication within int64.
+if [[ ! "$vex_max_age_days" =~ ^[1-9][0-9]*$ ]]; then
+	fail "VEX_MAX_AGE_DAYS must be a positive integer: $vex_max_age_days"
+fi
+if ((${#vex_max_age_days} > 5)) || ((vex_max_age_days > 36500)); then
+	fail "VEX_MAX_AGE_DAYS must be at most 36500 (100 years): $vex_max_age_days"
+fi
 
 write_output() {
 	printf '%s=%s\n' "$1" "$2" >>"$github_output"
@@ -115,8 +142,16 @@ resolve_repo_path() {
 validate_vex() {
 	local file="$1" timestamp timestamp_epoch now_epoch max_age_seconds
 
-	if ! jq -e 'type == "object" and (.statements | type == "array") and (.timestamp | type == "string")' "$file" >/dev/null 2>&1; then
-		fail "VEX_FILE must be an OpenVEX JSON document with a timestamp and statements: ${file#"$root"/}"
+	if ! jq -e '
+		type == "object" and
+		(."@context" == "https://openvex.dev/ns/v0.2.0") and
+		(."@id" | type == "string" and length > 0) and
+		(.author | type == "string" and length > 0) and
+		(.version | type == "number" and . >= 1 and floor == .) and
+		(.statements | type == "array") and
+		(.timestamp | type == "string")
+	' "$file" >/dev/null 2>&1; then
+		fail "VEX_FILE must be an OpenVEX JSON document with required document fields: ${file#"$root"/}"
 	fi
 
 	if ! jq -e '
@@ -135,26 +170,34 @@ validate_vex() {
 		fail "VEX_FILE has an invalid statement; each statement needs a vulnerability, products, and a supported status: ${file#"$root"/}"
 	fi
 
-	if ! jq -e 'all(.statements[] | select(.status == "not_affected"); (.justification | type == "string" and length > 0))' "$file" >/dev/null 2>&1; then
-		fail "VEX_FILE not_affected statements require a justification: ${file#"$root"/}"
+	if ! jq -e '
+		all(.statements[] | select(.status == "not_affected");
+			(.justification == "component_not_present" or
+			 .justification == "vulnerable_code_not_present" or
+			 .justification == "vulnerable_code_not_in_execute_path" or
+			 .justification == "vulnerable_code_cannot_be_controlled_by_adversary" or
+			 .justification == "inline_mitigations_already_exist"))
+	' "$file" >/dev/null 2>&1; then
+		fail "VEX_FILE not_affected statements require a supported OpenVEX justification: ${file#"$root"/}"
+	fi
+
+	if ! jq -e '
+		all(.statements[] | select(.status == "affected");
+			(.action_statement | type == "string" and length > 0))
+	' "$file" >/dev/null 2>&1; then
+		fail "VEX_FILE affected statements require an action_statement: ${file#"$root"/}"
 	fi
 
 	timestamp="$(jq -r '.timestamp' "$file")"
 	if [[ ! "$timestamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
 		fail "VEX timestamp must be RFC3339 UTC (YYYY-MM-DDTHH:MM:SSZ): $timestamp"
 	fi
-	if [[ ! "$vex_max_age_days" =~ ^[1-9][0-9]*$ ]]; then
-		fail "VEX_MAX_AGE_DAYS must be a positive integer: $vex_max_age_days"
-	fi
-	if ((vex_max_age_days > 36500)); then
-		fail "VEX_MAX_AGE_DAYS must be at most 36500 (100 years): $vex_max_age_days"
-	fi
 
 	timestamp_epoch="$(jq -r '.timestamp | fromdateiso8601' "$file")" || fail "VEX timestamp is not valid: $timestamp"
 	max_age_seconds=$((vex_max_age_days * 86400))
 	now_epoch="$(jq -n 'now | floor')"
 
-	if ((timestamp_epoch > now_epoch + 300)); then
+	if ((timestamp_epoch > now_epoch)); then
 		fail "VEX timestamp is in the future: $timestamp"
 	fi
 	if ((now_epoch - timestamp_epoch > max_age_seconds)); then
@@ -192,7 +235,7 @@ write_summary() {
 		printf '%s\n' "$counts"
 		if [[ -n "$vex_abs" ]]; then
 			echo
-			echo '#### VEX exemptions'
+			echo '#### VEX statements supplied to Trivy'
 			echo
 			echo 'Statements validated and supplied to Trivy; only matching findings are exempt.'
 			echo
@@ -233,7 +276,8 @@ run_osv_advisory() {
 
 	local osv_rc=0
 	set +e
-	"$osv_bin" "${args[@]}" >/dev/null 2>&1
+	# Advisory scans must not consume the job timeout if the network hangs.
+	timeout 10m "$osv_bin" "${args[@]}" >/dev/null 2>&1
 	osv_rc=$?
 	set -e
 
@@ -351,6 +395,10 @@ summary_file="$output_dir/summary.md"
 rm -f "$sbom_spdx" "$sbom_cdx" "$trivy_json" "$trivy_sarif" "$osv_json" "$summary_file"
 
 vex_abs=""
+vex_is_default=false
+case "$vex_input" in
+"" | ".vex/vex.json" | "./.vex/vex.json") vex_is_default=true ;;
+esac
 if [[ -n "$vex_input" && -e "$vex_input" ]]; then
 	vex_abs="$(resolve_repo_path "$vex_input")"
 	[[ -f "$vex_abs" ]] || fail "VEX_FILE must point to a file: $vex_input"
@@ -362,7 +410,7 @@ if [[ -n "$vex_input" && -e "$vex_input" ]]; then
 		fail "VEX_FILE must match the committed file: $vex_rel"
 	fi
 	validate_vex "$vex_abs"
-elif [[ -n "$vex_input" && "$vex_input" != ".vex/vex.json" ]]; then
+elif [[ "$vex_is_default" != "true" ]]; then
 	fail "VEX_FILE does not exist: $vex_input"
 fi
 
@@ -409,6 +457,7 @@ trivy_args+=(
 	--severity "$severity"
 	--exit-code 1
 	--ignorefile ""
+	--ignore-policy ""
 	--config ""
 	--no-progress
 	--skip-version-check
@@ -450,7 +499,7 @@ counts="$(jq -r '
 ' "$trivy_json")"
 
 sarif_ok=false
-if "$trivy_bin" convert --config "" --format sarif --output "$trivy_sarif" "$trivy_json" >/dev/null 2>&1 &&
+if "$trivy_bin" convert --config "" --ignore-policy "" --format sarif --output "$trivy_sarif" "$trivy_json" >/dev/null 2>&1 &&
 	[[ -s "$trivy_sarif" ]] &&
 	jq -e '.version == "2.1.0"' "$trivy_sarif" >/dev/null 2>&1; then
 	sarif_ok=true

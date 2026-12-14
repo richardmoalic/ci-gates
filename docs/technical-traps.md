@@ -205,8 +205,9 @@ gate verdicts; never weaken a gate to work around a trap.
 - **Cause:** OpenVEX carries a document timestamp but no standard expiry field,
   and scanners do not age documents for you.
 - **Fix:** `scan.sh` validates the OpenVEX timestamp and rejects documents older
-  than `vex_max_age_days` (default 365). Refresh the document timestamp when
-  revalidating an exemption; do not lower the policy to make the gate pass.
+  than `vex_max_age_days` (default 365, maximum 36500) or dated in the future.
+  Refresh the document timestamp when revalidating an exemption; do not lower
+  the policy to make the gate pass.
 
 ## 24. Platform checkout enters the SBOM
 
@@ -247,7 +248,20 @@ gate verdicts; never weaken a gate to work around a trap.
   default. Running them at the repository root trusts consumer-controlled
   scanner configuration.
 - **Fix:** run scanners from a temporary working directory outside the consumer
-  workspace, pass Syft an explicit empty config, and pass Trivy `--config ""`.
-  Keep `--ignorefile ""` so VEX remains the only exemption mechanism.
+  workspace, pass Syft an explicit empty config, pass Trivy `--config ""` and
+  `--ignore-policy ""`, scrub `SYFT_*`/`TRIVY_*` scanner environment variables,
+  and keep `--ignorefile ""`. VEX remains the only exemption mechanism.
+
+## 28. Consumer tasks share the scan job
+
+- **Symptom:** a `ci:scan-target` implementation can modify the staged scan
+  script, mise tool shims, or scanner binaries before the gate runs.
+- **Cause:** consumer tasks and scanners execute as the same runner user in the
+  same job. Config discovery and scanner environment variables are scrubbed,
+  but arbitrary code can still tamper with tools or paths.
+- **Fix:** treat the in-run scan as a smoke test under ADR-0006 and rely on
+  independent verification for the trust boundary. Isolate target resolution
+  and scanner execution or hash-verify tools before treating the in-run verdict
+  as stronger than a smoke test.
 
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010.

@@ -65,10 +65,10 @@ non-container consumers, generating SPDX and CycloneDX SBOMs with Syft, gating
 Trivy findings from the image digest or the generated CycloneDX SBOM under the
 configured severity and unfixed policy, validating an OpenVEX document,
 converting JSON to SARIF, and uploading bounded artifacts. Scanners run from a
-temporary working directory with an explicit empty Syft config and
-`--config ""` for Trivy, so consumer `.syft.yaml`/`.trivy.yaml` files cannot
-alter the SBOM or gate. Trivy ignore files are disabled so VEX remains the only
-exemption mechanism.
+temporary working directory with an explicit empty Syft config, `--config ""`
+and `--ignore-policy ""` for Trivy, and a scrubbed scanner environment, so
+consumer `.syft.yaml`/`.trivy.yaml`, `SYFT_*`/`TRIVY_*` env, and ignore files
+cannot alter the SBOM or gate. VEX remains the only exemption mechanism.
 The scan job needs `security-events: write` for SARIF and `packages: read` to
 pull private GHCR images; it logs in with the workflow token via stdin. Fork
 PRs keep SARIF in the run artifact because GitHub does not grant that permission

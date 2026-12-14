@@ -29,14 +29,18 @@ fixture-consumer E2E, and post-v1 VEX formats/tooling.
   temporary `DOCKER_CONFIG`; unset the token before consumer tasks.
 - Gate the generated CycloneDX SBOM for non-container targets and the image
   digest for containers.
-- Disable Trivy ignore files and scanner config discovery. Scanners run from a
-  temporary working directory with an explicit empty Syft config and
-  `--config ""` for Trivy, so `.syft.yaml`, `.trivy.yaml`, and `.trivyignore`
-  cannot alter components, severity, or exemptions.
+- Disable scanner config discovery: run from a temporary working directory,
+  pass an explicit empty Syft config, `--config ""` and `--ignore-policy ""` to
+  Trivy, disable ignore files, and scrub `SYFT_*`/`TRIVY_*` environment
+  configuration. `.syft.yaml`, `.trivy.yaml`, and `.trivyignore` cannot alter
+  components, severity, or exemptions.
 - Accept committed OpenVEX only in v1. The document must be present in `HEAD`,
-  match the working tree, and have an RFC3339 UTC timestamp no older than
-  `vex_max_age_days` (default 365, maximum 36500). `not_affected` requires a
-  justification. Trivy applies matching and fixed-version semantics.
+  match the working tree, have required OpenVEX fields, and use an RFC3339 UTC
+  timestamp that is not future-dated and is no older than `vex_max_age_days`
+  (default 365, maximum 36500). `not_affected` requires a supported
+  justification; `affected` requires an `action_statement`. Trivy applies
+  matching and fixed-version semantics. `./.vex/vex.json` is treated as the
+  optional default path.
 - Default gate is `high,critical` plus `--ignore-unfixed`, configurable through
   pipeline inputs. The script still fails on unexempted blocking findings.
 - Upload SARIF from same-repository runs. Fork pull requests cannot receive
@@ -45,6 +49,11 @@ fixture-consumer E2E, and post-v1 VEX formats/tooling.
 - Copy the scan script to `RUNNER_TEMP` and remove the platform checkout before
   scanning so platform files never enter the SBOM or vulnerability report.
 - Upload `scan-results` with bounded retention; overwrite on workflow rerun.
+- Bound the advisory OSV scan with `timeout 10m`; a missing report or non-zero
+  exit is advisory-only and cannot change the verdict.
+- Treat in-run scanning as a smoke test under ADR-0006. `ci:scan-target` shares
+  the job/user with scanners, so tool tampering remains outside the in-run trust
+  boundary; isolation/hash verification is a follow-up.
 
 ## Tasks
 
@@ -58,13 +67,17 @@ fixture-consumer E2E, and post-v1 VEX formats/tooling.
       branch plan
 - [x] Run full local checks
 - [x] Commit, push, and open PR #11
+- [x] Address review findings: scanner env scrub, empty ignore policy, stricter
+      VEX fields/justifications/actions, future/overflow checks, OSV timeout,
+      custom/default VEX path handling, and summary wording
 
 ## Checks
 
 Passing locally:
 
-- `./bin/mise run test:scripts` (all scan, gate, and existing script tests)
+- `./bin/mise run test:scripts` (88 tests)
 - `./bin/mise exec -- bats --print-output-on-failure tests/scripts/scan.bats`
+  (38 scan tests)
 - `./bin/mise run lint:actionlint -- .github/workflows/*.yml`
 - `./bin/mise run lint:yamlfmt -- .github docs`
 - `./bin/mise run lint:typos`
@@ -78,7 +91,8 @@ Passing locally:
 - `./bin/mise run secret-scan`
 - `git diff --check`
 - Real Syft with an explicit empty config from a temporary scanner workdir
-- Real `trivy convert --config "" --format sarif` on a minimal valid report
+- Real `trivy convert --config "" --ignore-policy "" --format sarif` on a
+  minimal valid report
 
 Not yet exercised: fixture-consumer E2E, real GHCR image pull/scan, live
 Trivy DB scan, SARIF upload on GitHub, and arm64 reproducibility.
@@ -110,7 +124,8 @@ Snapshot: 2026-12-14, after opening PR #11.
 - URL: https://github.com/richardmoalic/ci-gates/pull/11
 - Title: `feat: add SBOM, vulnerability, and VEX scan stage`
 - Base: `main`; head: `feat/scan-stage`
-- Local validation: full 79-test script suite, targeted 29 scan cases, and all
+- Local validation before review fixes: full 79-test script suite and targeted
+  29 scan cases. After review fixes: full 88-test suite, 38 scan cases, and all
   static/pin/secret checks listed above.
 - GitHub checks at `0ad78e9`: `quality` passed, `CodeQL` passed, merge state
   `CLEAN`.
