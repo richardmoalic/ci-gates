@@ -41,8 +41,10 @@ digest, and live Sigstore/GHCR E2E.
   scrubbed.
 - Published tags are treated as write-once: an existing tag with a different
   digest fails; an existing tag with the same digest succeeds without rewriting.
-  `--no-clobber` closes the check-then-tag race, and a post-promotion digest
-  check proves the tag resolves to the attested digest.
+  `--no-clobber` narrows the check-then-tag race (with pipeline concurrency and
+  registry-side immutability as additional controls), and a post-promotion
+  digest check detects a clobber and proves the tag resolves to the attested
+  digest.
 
 ## Tasks
 
