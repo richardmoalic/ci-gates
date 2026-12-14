@@ -55,7 +55,7 @@ real Sigstore/OIDC E2E.
 - [x] Update onboarding, architecture, security, testing, technical traps, ADR
       index, and AGENTS.
 - [x] Run full tests and static/pin/secret checks.
-- [ ] Push, open PR, review with `review-muse`, and merge when clean.
+- [x] Push, open PR, review with `review-muse`, and merge when clean.
 
 ## Checks
 
@@ -95,5 +95,9 @@ Those remain release-E2E work.
 
 - Base: `9f24c26` (`feat: add SBOM, vulnerability, and VEX scan stage`).
 - Branch: `feat/attest-stage`.
+- Commits: `a6ca917` (stage), `b03b91c` (SLSA completeness fix), `f7e4c98`
+  (skip semantics and test-name clarification).
 - Current change: new keyless attestation/provenance stage, ADR-0011, tests,
   pipeline wiring, and docs. No tool-version or lockfile changes.
+- Review: `review-muse` reported no merge-blocking issues after `b03b91c` and
+  again after `f7e4c98`; PR #12 merged with a squash commit.
