@@ -6,7 +6,7 @@ setup() {
     setup_repo
 }
 
-@test "accepts full-SHA actions, local actions, reusable workflow tags, and digest-pinned images" {
+@test "accepts full-SHA actions, local/self references, reusable workflow tags, and digest-pinned images" {
     write_file "$REPO/.github/workflows/ci.yml" <<'YAML'
 jobs:
   build:
@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      - uses: $/.github/workflows/quality.yml
       - uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
 YAML
     add_all

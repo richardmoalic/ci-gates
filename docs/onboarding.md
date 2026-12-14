@@ -1,7 +1,9 @@
 # Consumer Onboarding & Contract
 
-Status: **Draft for the v1.0.0 pipeline**. The task contract is accepted; the
-workflow input and environment schemas will be finalized with `pipeline.yml`.
+Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
+currently implements `quality` and `secret-scan`; `build`/`test` and the
+supply-chain stages are planned. Do not adopt the pipeline for production builds
+until the build stage lands.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -47,12 +49,17 @@ The validation must never degrade to an opaque shell failure or a warning.
 
 ## 4. Workflow inputs and environment
 
-The final input and environment schema is not implemented yet. It will be
-published here with `pipeline.yml` and versioned with the consumer contract.
-Until then, treat this document as the task contract plus the intended consumer
-shape, not as a complete input reference.
+The current entry point is implemented, but the full v1.0.0 schema is still
+being finalized. The only input today is:
 
-Intended consumer entry point:
+| Input | Required | Default | Purpose |
+|---|---|---|---|
+| `lint_task` | no | `ci:lint` | Optional consumer lint task; skipped when absent |
+
+Adding optional inputs later is non-breaking. Build, scan, attestation, and
+publish inputs will be documented when those stages land.
+
+Consumer entry point:
 
 ```yaml
 name: ci
@@ -60,17 +67,25 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions: {}
 jobs:
   ci:
-    uses: <owner>/ci-gates/.github/workflows/pipeline.yml@v1
+    permissions:
+      contents: read
+    uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
 ```
 
-The example omits `permissions` because the required least-privilege grants are
-finalized per stage with `pipeline.yml`. Do not grant broad write permissions by
-default.
+The pipeline currently:
 
-Consumers pin the protected `@v1` tag, or a full SHA for stronger immutability.
-Breaking contract changes require a new major version.
+- `quality`: validates the required tasks, lockfile, action/image pins, remote
+  execution, and commit messages; generates the tool manifest; and runs
+  `ci:lint` when the consumer defines it.
+- `secret-scan`: scans full history on pushes and the PR commit range on pull
+  requests.
+
+`ci:build` and `ci:test` are validated but not yet executed; the build stage is
+planned. Consumers pin the protected `@v1` tag, or a full SHA for stronger
+immutability. Breaking contract changes require a new major version.
 
 ## 5. Consumer responsibilities
 

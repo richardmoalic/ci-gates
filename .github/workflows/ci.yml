@@ -55,37 +55,10 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Configure git identity for commit lint
-        run: |
-          git config user.name "ci-gates"
-          git config user.email "ci-gates@users.noreply.github.com"
       - name: Validate commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          set -euo pipefail
-
-          if [ -z "${BASE_SHA:-}" ] || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ]; then
-            commits="$(git rev-list --max-count=1 HEAD)"
-          else
-            commits="$(git rev-list "${BASE_SHA}..HEAD")"
-          fi
-
-          if [ -z "${commits}" ]; then
-            echo "No commits to validate."
-            exit 0
-          fi
-
-          exit_code=0
-          for sha in ${commits}; do
-            git log -1 --format=%B "${sha}" > /tmp/commit-message
-            if ! ./bin/mise run commit:lint -- /tmp/commit-message; then
-              echo "::error::Commit ${sha} does not follow Conventional Commits."
-              exit_code=1
-            fi
-          done
-
-          exit "${exit_code}"
+        run: ./bin/mise exec -- bash scripts/commit-lint.sh .
       - name: Check spelling
         run: ./bin/mise run lint:typos
       - name: Lint YAML

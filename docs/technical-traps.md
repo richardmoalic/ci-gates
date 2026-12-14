@@ -148,4 +148,25 @@ gate verdicts; never weaken a gate to work around a trap.
   `tests/scripts/lefthook-delegation.bats` rejects raw tool commands and
   references to missing tasks.
 
-Related ADRs: 0003, 0005, 0006, 0007, 0008, 0009.
+## 18. Nested stage workflows run from the wrong commit
+
+- **Symptom:** a caller pins `pipeline.yml` at a SHA, but an internal stage runs
+  from `main`, `v1`, or the caller repository.
+- **Cause:** `./` in a called workflow resolves relative to the caller, and a
+  hardcoded `@v1` decouples stage code from the pinned pipeline commit.
+- **Fix:** call same-repository stages with `$/` and check out platform scripts
+  with `job.workflow_repository` / `job.workflow_sha`. Allow `$/` in `pin-lint`.
+  Actionlint 1.7.12 does not recognize these 2026 GitHub Actions features, so
+  keep narrow per-file ignores in `.github/actionlint.yaml` and remove them when
+  actionlint supports the syntax. `job.workflow_*` is not available on GHES.
+
+## 19. Cocogitto panics without a git identity
+
+- **Symptom:** `commit-lint` passes locally but fails on a clean runner with
+  `config value 'user.name' was not found`.
+- **Cause:** cocogitto 7.0.0 reads git config even in `--file` mode.
+- **Fix:** run cocogitto with an isolated `HOME` containing a minimal
+  `.gitconfig`; `tests/scripts/commit-lint.bats` covers a runner with no global
+  identity.
+
+Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009.

@@ -67,7 +67,7 @@ check_uses() {
 		raw="$(trim_value "${BASH_REMATCH[1]}")"
 		[[ -n "$raw" ]] || continue
 
-		if [[ "$raw" == ./* ]]; then
+		if [[ "$raw" == ./* || "$raw" == \$/* ]]; then
 			continue
 		fi
 

@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan` | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
 | Negative security/policy | Inputs that must be rejected | Every PR |
@@ -26,8 +26,8 @@ when it should.
 ## 3. Unit tests
 
 - `pin-lint`:
-  - Pass: full-SHA actions, protected semver reusable workflow tags, and
-    `@sha256` images.
+  - Pass: full-SHA actions, local and `$/` self references, protected semver
+    reusable workflow tags, and `@sha256` images.
   - Fail: action tags or branch refs, `:latest`, undigested images, and
     `releases/latest`.
 - No unverified remote execution: `remote-exec-lint` rejects `curl | sh`,
@@ -41,6 +41,10 @@ when it should.
   gitleaks is unavailable. The local hook passes `--staged`; CI scans full
   history on pushes and the PR commit range on pull requests. Both call the same
   `secret-scan` task.
+- `commit-lint`: validates HEAD or a `base..head` range, treats an all-zero base
+  as HEAD-only, rejects non-Conventional messages, works without a global git
+  identity, and fails with an actionable error when cocogitto or the git work
+  tree is unavailable.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
@@ -53,7 +57,19 @@ when it should.
 Use table-driven tests with positive and negative fixtures for each script. Run
 them with `./bin/mise run test:scripts`.
 
-## 4. Fixture consumer repos
+## 4. Stage workflow validation
+
+`actionlint` validates the entry and stage workflows statically, including input
+and output wiring. Actionlint 1.7.12 predates GitHub's `$/` self reference and
+`job.workflow_*` contexts, so `.github/actionlint.yaml` carries narrow per-file
+ignores for the two stage workflows and the entry workflow. Remove those
+ignores when actionlint supports the syntax.
+
+Fixture consumer repositories remain the end-to-end gate. Until they land, the
+stage workflows are statically checked only; do not treat actionlint success as
+proof that a consumer pipeline ran.
+
+## 5. Fixture consumer repos
 
 | Fixture | Shape | Proves |
 |---|---|---|
@@ -65,7 +81,7 @@ them with `./bin/mise run test:scripts`.
 Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 `:latest`, unexempted HIGH/CRITICAL CVE, and invalid/expired VEX statement.
 
-## 5. Correctness dimensions
+## 6. Correctness dimensions
 
 - **Security correctness** — do the tools achieve their goal? Verify that the
   vulnerability gate actually blocks, the secret scan actually fails, and a
@@ -73,7 +89,7 @@ Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 - **Supply-chain integrity** — is the published image the one that was built,
   tested, signed, and attested? Confirm digest promotion does not rebuild.
 
-## 6. Reproducibility and portability
+## 7. Reproducibility and portability
 
 - The same locked tools resolve on `linux-x64` and `linux-arm64`.
 - Verify with a clean runner and a warm cache; the `ci-tools.json` inventory must
@@ -82,7 +98,7 @@ Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
   The `macos-*` entries support local developer reproducibility; CI verifies
   `linux-x64` and `linux-arm64`.
 
-## 7. Regression policy
+## 8. Regression policy
 
 - Every bug fix adds a regression test where practical.
 - A gate fix is complete only when a failing fixture shows the corrected
@@ -90,7 +106,7 @@ Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
 - Never weaken, skip, or warn-ify a gate to make the suite pass; fix the gate or
   the fixture.
 
-## 8. Local workflow smoke testing
+## 9. Local workflow smoke testing
 
 `act` gives optional local feedback on the self-CI workflow; it is not a test
 gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
@@ -98,4 +114,4 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0005, 0006, 0008, 0009.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009.
