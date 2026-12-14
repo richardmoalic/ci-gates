@@ -35,7 +35,16 @@ if [[ -z "$commits" ]]; then
 fi
 
 tmp="$(mktemp "${TMPDIR:-/tmp}/commit-message.XXXXXX")"
-trap 'rm -f "$tmp"' EXIT
+cog_home="$(mktemp -d "${TMPDIR:-/tmp}/commit-lint-home.XXXXXX")"
+trap 'rm -f "$tmp"; rm -rf "$cog_home"' EXIT
+
+# cocogitto 7.0.0 panics when user.name is absent from git config. Give it an
+# isolated home so the gate does not depend on the runner's git identity.
+cat >"$cog_home/.gitconfig" <<'EOF'
+[user]
+	name = ci-gates
+	email = ci-gates@users.noreply.github.com
+EOF
 
 failed=0
 count=0
@@ -44,7 +53,7 @@ while IFS= read -r sha; do
 	count=$((count + 1))
 	git -C "$root" log -1 --format=%B "$sha" >"$tmp"
 
-	if ! verify_output="$("$cog_bin" verify --file "$tmp" 2>&1)"; then
+	if ! verify_output="$(HOME="$cog_home" "$cog_bin" verify --file "$tmp" 2>&1)"; then
 		printf '%s\n' "$verify_output" >&2
 		printf '::error::Commit %s does not follow Conventional Commits.\n' "$sha" >&2
 		failed=1

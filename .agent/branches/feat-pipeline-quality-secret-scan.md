@@ -35,7 +35,7 @@ and platform release automation.
 
 Passing locally:
 
-- `bats tests/scripts` (37 tests)
+- `bats tests/scripts` (38 tests)
 - `actionlint`, `yamlfmt -lint`, `taplo fmt --check`, `typos`
 - `mise lock --check`
 - `pin-lint`, `remote-exec-lint`
@@ -59,6 +59,8 @@ PR checks, not by local `act`.
 - Base: `main` at `cc1d128` (`chore: delegate lefthook checks to mise tasks (#8)`)
 - Branch: `feat/pipeline-quality-secret-scan`
 - Commit: `65e0d0c` (`feat: add quality and secret-scan pipeline stages`)
+- Additional commits: bats failure output and a commit-lint portability fix for
+  runners without a global git identity.
 - PR: [#9](https://github.com/richardmoalic/ci-gates/pull/9)
 - Local verification: all checks above pass; staged and full-history secret
   scans report no leaks.

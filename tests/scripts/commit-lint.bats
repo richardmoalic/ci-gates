@@ -24,6 +24,22 @@ EOF
 	[[ "$output" == *"commit-lint: OK (1 commit(s))"* ]]
 }
 
+@test "accepts a valid message without a global git identity" {
+	write_file "$REPO/README.md" <<'EOF'
+hello
+EOF
+	commit_with "feat: initial"
+
+	empty_home="$BATS_TEST_TMPDIR/empty-home"
+	mkdir -p "$empty_home"
+
+	run env HOME="$empty_home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+		bash "$REPO_ROOT/scripts/commit-lint.sh" "$REPO"
+
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"commit-lint: OK (1 commit(s))"* ]]
+}
+
 @test "rejects an invalid commit message at HEAD" {
 	write_file "$REPO/README.md" <<'EOF'
 hello

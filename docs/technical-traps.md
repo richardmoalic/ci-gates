@@ -160,4 +160,13 @@ gate verdicts; never weaken a gate to work around a trap.
   keep narrow per-file ignores in `.github/actionlint.yaml` and remove them when
   actionlint supports the syntax. `job.workflow_*` is not available on GHES.
 
+## 19. Cocogitto panics without a git identity
+
+- **Symptom:** `commit-lint` passes locally but fails on a clean runner with
+  `config value 'user.name' was not found`.
+- **Cause:** cocogitto 7.0.0 reads git config even in `--file` mode.
+- **Fix:** run cocogitto with an isolated `HOME` containing a minimal
+  `.gitconfig`; `tests/scripts/commit-lint.bats` covers a runner with no global
+  identity.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009.

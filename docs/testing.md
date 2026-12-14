@@ -42,8 +42,9 @@ when it should.
   history on pushes and the PR commit range on pull requests. Both call the same
   `secret-scan` task.
 - `commit-lint`: validates HEAD or a `base..head` range, treats an all-zero base
-  as HEAD-only, rejects non-Conventional messages, and fails with an actionable
-  error when cocogitto or the git work tree is unavailable.
+  as HEAD-only, rejects non-Conventional messages, works without a global git
+  identity, and fails with an actionable error when cocogitto or the git work
+  tree is unavailable.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
