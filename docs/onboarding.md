@@ -99,6 +99,11 @@ unprotected tags skip publication, and the publisher refuses to overwrite a tag
 pointing at a different digest.
 
 ```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
 jobs:
   ci:
     permissions:
@@ -111,6 +116,10 @@ jobs:
     with:
       image_name: my-app
 ```
+
+Add protected tag triggers (or invoke the pipeline from a protected release
+workflow) when the consumer wants `publish` to run. A branch-only workflow
+still builds, scans, attests, and verifies but will not publish.
 
 Inputs:
 

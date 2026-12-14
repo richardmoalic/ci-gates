@@ -44,6 +44,8 @@ permissions: {}
 jobs:
   verify:
     name: verify
+    # No job-level skip: verification is a gate and fails closed when called
+    # without a signed image. The pipeline calls it only for protected refs.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

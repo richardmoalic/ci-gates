@@ -297,6 +297,19 @@ make_minimal_tool_path() {
 	! grep -Fq -- "copy " "$CRANE_ARGS_FILE"
 }
 
+@test "does not treat 404 in the tag name as a missing tag" {
+	export TARGET_TAG="v404.0.0"
+	export GITHUB_REF="refs/tags/v404.0.0"
+	export GITHUB_REF_NAME="v404.0.0"
+	export CRANE_INSPECT_ERROR="unauthorized: authentication failed for ghcr.io/exampleorg/my-app:v404.0.0"
+
+	run bash "$REPO_ROOT/scripts/publish.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"Could not inspect the existing tag"* ]]
+	! grep -Fq -- "copy " "$CRANE_ARGS_FILE"
+}
+
 @test "fails actionably when crane is unavailable" {
 	export PATH="$(make_minimal_tool_path)"
 

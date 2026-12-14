@@ -144,7 +144,9 @@ setup_registry_auth
 existing_tag_digest=""
 if existing_output="$(crane digest "$target_ref" 2>&1)"; then
 	existing_tag_digest="$(read_existing_tag_digest "$existing_output")"
-elif [[ "$existing_output" =~ (MANIFEST_UNKNOWN|NAME_UNKNOWN|manifest unknown|not found|404) ]]; then
+elif [[ "$existing_output" == *MANIFEST_UNKNOWN* || "$existing_output" == *NAME_UNKNOWN* ||
+	"$existing_output" == *"manifest unknown"* || "$existing_output" == *"status code 404"* ||
+	"$existing_output" == *"not found"* ]]; then
 	existing_tag_digest=""
 else
 	fail "Could not inspect the existing tag $target_ref: $existing_output"
@@ -157,8 +159,9 @@ if [[ -n "$existing_tag_digest" ]]; then
 	fi
 	mode="unchanged"
 else
-	# --no-clobber closes the check-then-tag race. The digest check below still
-	# proves that the tag resolves to the verified digest.
+	# --no-clobber narrows the check-then-tag race. Pipeline concurrency
+	# serializes same-ref releases, and the digest check below detects a clobber
+	# after the fact. Use registry-side tag immutability where available.
 	if ! crane copy "$image" "$target_ref" --no-clobber; then
 		fail "Failed to promote $image to $target_ref; ensure the workflow grants packages: write."
 	fi

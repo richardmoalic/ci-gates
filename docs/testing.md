@@ -86,8 +86,9 @@ when it should.
   ref/digest, GHCR owner, source ref/commit, and platform metadata; rejects
   missing/mismatched inputs, tagged references, malformed digests, pull-request
   refs, empty/malformed attestations, a different subject digest, a different
-  source commit, and a different builder; logs in with the token on stdin,
-  removes the token/actor before cosign runs, and scrubs
+  source commit/ref, a different builder, build type, image parameter, or
+  predicate type; accepts JSON-lines and array-form attestation output; logs in
+  with the token on stdin, removes the token/actor before cosign runs, and scrubs
   `COSIGN_*`/`SIGSTORE_*`/`TUF_*`/`CRANE_*` environment configuration; writes a
   sanitized report, summary, and outputs; and fails actionably on login,
   signature, attestation, or missing-tool errors. Tests use fake cosign and crane
@@ -97,9 +98,10 @@ when it should.
   tag, `latest`, `sha-*`, invalid OCI tags, missing/mismatched image inputs, and
   images outside the owner; refuses to overwrite an existing tag at a different
   digest; treats the same digest as idempotent; fails when inspection, login,
-  copy, or the post-promotion digest check fails; logs in with the token on
-  stdin; and writes report, summary, and outputs without secrets. Tests use a
-  fake crane binary and do not contact GHCR.
+  copy, or the post-promotion digest check fails; does not mistake a `404`
+  substring in a tag name for a missing tag; logs in with the token on stdin;
+  and writes report, summary, and outputs without secrets. Tests use a fake
+  crane binary and do not contact GHCR.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
 - Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,

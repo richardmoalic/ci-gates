@@ -5,11 +5,12 @@
 Complete the M3 pipeline stages after `attest`:
 
 - `verify.yml` and `scripts/verify.sh` perform the in-run smoke check: keyless
-  `cosign verify` pinned to the `attest.yml@<platform_sha>` Fulcio identity and
-  GitHub OIDC issuer, then `cosign verify-attestation` plus validation of the
-  SLSA v0.2 statement digest, source, builder, and build type. The job is
-  read-only (`contents: read`, `packages: read`) and produces a sanitized
-  `verify-results` artifact and outputs.
+  `cosign verify` pinned to the platform `attest.yml` workflow path, GitHub OIDC
+  issuer, and caller repository/ref/commit/event claims, then
+  `cosign verify-attestation` plus validation of the SLSA v0.2 statement digest,
+  source, exact builder commit, and build type. The job is read-only
+  (`contents: read`, `packages: read`) and produces a sanitized `verify-results`
+  artifact and outputs.
 - `publish.yml` and `scripts/publish.sh` promote the verified digest on
   protected Git tags. They re-run verification, reject non-tag refs, `latest`,
   and `sha-*` tags, refuse to overwrite an existing tag pointing at a different
@@ -58,8 +59,8 @@ digest, and live Sigstore/GHCR E2E.
 
 ## Checks
 
-- `./bin/mise run test:scripts`: 149/149 tests pass, including 21 `verify`
-  tests and 20 `publish` tests.
+- `./bin/mise run test:scripts`: 155/155 tests pass, including 26 `verify`
+  tests and 21 `publish` tests.
 - `actionlint`, `yamlfmt -lint`, `typos`, `shellcheck`, and `shfmt -d` pass.
 - `pin-lint`, `remote-exec-lint`, `mise lock --check`, `run-manifest`,
   `commit-lint`, and `secret-scan` pass.

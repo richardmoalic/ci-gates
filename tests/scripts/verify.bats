@@ -110,6 +110,7 @@ write_attestation_fixture() {
 	local source_uri="${4:-git+https://github.com/exampleorg/repo@refs/heads/main}"
 	local source_digest="${5:-$GITHUB_SHA}"
 	local image="${6:-ghcr.io/exampleorg/my-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
+	local predicate_type="${7:-https://slsa.dev/provenance/v0.2}"
 	local statement
 
 	statement="$(jq -nc \
@@ -119,10 +120,11 @@ write_attestation_fixture() {
 		--arg build_type "$build_type" \
 		--arg source_uri "$source_uri" \
 		--arg source_digest "$source_digest" \
+		--arg predicate_type "$predicate_type" \
 		'{
 			_type: "https://in-toto.io/Statement/v0.1",
 			subject: [{name: $image, digest: {sha256: $subject_digest}}],
-			predicateType: "https://slsa.dev/provenance/v0.2",
+			predicateType: $predicate_type,
 			predicate: {
 				builder: {id: $builder},
 				buildType: $build_type,
@@ -352,6 +354,68 @@ make_minimal_tool_path() {
 
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"No SLSA v0.2 provenance matched"* ]]
+}
+
+@test "rejects provenance with a different build type" {
+	write_attestation_fixture "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"$(expected_builder)" \
+		"https://github.com/richardmoalic/ci-gates/other-build/v1"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"No SLSA v0.2 provenance matched"* ]]
+}
+
+@test "rejects provenance for a different source ref" {
+	write_attestation_fixture "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"$(expected_builder)" \
+		"https://github.com/richardmoalic/ci-gates/build/v1" \
+		"git+https://github.com/exampleorg/repo@refs/heads/release"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"No SLSA v0.2 provenance matched"* ]]
+}
+
+@test "rejects provenance for a different image parameter" {
+	write_attestation_fixture "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"$(expected_builder)" \
+		"https://github.com/richardmoalic/ci-gates/build/v1" \
+		"git+https://github.com/exampleorg/repo@refs/heads/main" \
+		"$GITHUB_SHA" \
+		"ghcr.io/exampleorg/other-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"No SLSA v0.2 provenance matched"* ]]
+}
+
+@test "rejects provenance with a different predicate type" {
+	write_attestation_fixture "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"$(expected_builder)" \
+		"https://github.com/richardmoalic/ci-gates/build/v1" \
+		"git+https://github.com/exampleorg/repo@refs/heads/main" \
+		"$GITHUB_SHA" \
+		"ghcr.io/exampleorg/my-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"https://slsa.dev/provenance/v1"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"No SLSA v0.2 provenance matched"* ]]
+}
+
+@test "accepts an array-form attestation output" {
+	jq -s '.' "$COSIGN_ATTESTATION_FILE" >"$BATS_TEST_TMPDIR/attestations-array.json"
+	mv "$BATS_TEST_TMPDIR/attestations-array.json" "$COSIGN_ATTESTATION_FILE"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 0 ]
+	grep -qx 'has_verification=true' "$GITHUB_OUTPUT"
 }
 
 @test "rejects malformed attestation JSON" {

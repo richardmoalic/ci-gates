@@ -27,12 +27,12 @@ digest promotion stage.
   sanitized `verify-results` artifact.
 - `publish` runs only on protected Git tags and promotes to that exact Git tag.
   It re-runs the same verification inside the publish job, refuses non-tag refs,
-  rejects `latest` and `sha-*` target tags, and never overwrites a tag pointing
-  at a different digest. Re-promoting the same digest is an idempotent success.
-  Promotion uses `crane copy --no-clobber` from `image_ref@image_digest` to
-  `image_ref:<tag>` and then requires the target tag to resolve to the same
-  digest. The job has only `contents: read` and `packages: write`; it runs no
-  consumer tasks and has no `id-token: write`.
+  rejects `latest` and `sha-*` target tags, and refuses to overwrite a tag
+  pointing at a different digest. Re-promoting the same digest is an idempotent
+  success. Promotion uses `crane copy --no-clobber` from
+  `image_ref@image_digest` to `image_ref:<tag>` and then requires the target tag
+  to resolve to the same digest. The job has only `contents: read` and
+  `packages: write`; it runs no consumer tasks and has no `id-token: write`.
 - Both stages authenticate GHCR through a temporary `DOCKER_CONFIG` populated
   with `crane auth login --password-stdin`, remove `GITHUB_TOKEN`/`GITHUB_ACTOR`
   before cosign runs, and scrub `COSIGN_*`/`SIGSTORE_*`/`TUF_*`/`CRANE_*`
@@ -54,6 +54,14 @@ promotion auditable and idempotent without rebuilding the image.
   for publication to run; unprotected tags and branches skip publication.
 - Tags are immutable once published: correcting a bad tag requires a new
   version and a documented rollback to a prior immutable tag.
+- The Fulcio identity pattern trusts any ref of the platform's `attest.yml`
+  workflow; the exact platform commit is enforced by the signed provenance
+  `builder.id` claim. Consumers should pin the protected `@v1` tag or a full
+  platform SHA and protect platform refs.
+- Tag write-once is best-effort at the registry: `--no-clobber` narrows the
+  check-then-tag race, pipeline concurrency serializes same-ref runs, and the
+  post-promotion readback detects a clobber after the fact. Enable registry-side
+  tag immutability where available and keep a single release publisher.
 - In-run verification remains a smoke check. Independent consumer verification
   with a pinned trust policy is still required and is a separate increment.
 - Live Sigstore/Fulcio/Rekor verification and GHCR promotion E2E remain release
