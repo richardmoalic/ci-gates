@@ -29,7 +29,9 @@ Add an independently callable `attest` stage after `scan`:
 - Attach SLSA v0.2 provenance with `cosign attest --type slsaprovenance`. The
   predicate identifies the platform workflow commit as the builder, the caller
   repository/ref/commit as the source material, and the immutable image digest
-  as the subject (wrapped by cosign).
+  as the subject (wrapped by cosign). It does not claim complete parameters or
+  materials: the image build is not hermetic, base-image inputs are not
+  enumerated, and image-build inputs are not all captured by the attest stage.
 - Grant the attest job only `contents: read`, `packages: write`, and
   `id-token: write`. It runs no consumer tasks, receives no consumer secrets,
   and removes the platform checkout before signing.
@@ -46,6 +48,9 @@ Add an independently callable `attest` stage after `scan`:
 Verification is a separate concern. The in-run `verify` stage may check that the
 signature and attestation are readable, but independent consumer verification
 against a pinned identity/trust policy remains the real trust path (ADR-0006).
+A verification policy must pin the Fulcio certificate identity and issuer (and
+the expected source/builder claims); the predicate's `builder.id` is a claim,
+not proof of the signing identity.
 
 ## Rationale
 

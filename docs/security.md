@@ -129,6 +129,10 @@ statements are recorded in the job summary so they are auditable.
 - Push images as `sha-<short>`; promote by validating and re-tagging that
   digest in the registry. Never rebuild during release.
 - Releases must be traceable to the tested, signed, attested digest.
+- Consumer verification pins the Fulcio certificate identity/issuer and the
+  expected source/builder claims. The provenance `builder.id` is a claim, not
+  cryptographic proof of the signer; verify the certificate identity and the
+  registry digest together.
 
 ## 4. Verification and response
 

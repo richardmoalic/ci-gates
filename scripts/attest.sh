@@ -206,9 +206,9 @@ write_provenance() {
 				buildStartedOn: $started_on,
 				buildFinishedOn: $finished_on,
 				completeness: {
-					parameters: true,
+					parameters: false,
 					environment: false,
-					materials: true
+					materials: false
 				},
 				reproducible: false
 			},

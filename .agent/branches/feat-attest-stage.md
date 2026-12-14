@@ -32,8 +32,9 @@ real Sigstore/OIDC E2E.
   workflow commit as builder, the caller repository/ref/commit as source, and
   the immutable image digest as the signed subject.
 - Gate signing on both `github.ref_protected` in the pipeline and
-  `REF_PROTECTED=true` in the script. A direct unprotected invocation fails;
-  the pipeline skips without granting signing permissions.
+  `REF_PROTECTED=true` in the script. A direct script invocation with
+  `REF_PROTECTED=false` fails; the workflow skips unprotected refs without
+  granting signing permissions.
 - Authenticate registry writes through a temporary `DOCKER_CONFIG` populated by
   `docker login --password-stdin`; remove `GITHUB_TOKEN`/`GITHUB_ACTOR` from the
   environment before cosign runs.

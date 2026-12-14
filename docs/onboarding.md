@@ -85,6 +85,9 @@ Non-container consumers set no image options. A single-container consumer adds
 `packages: write` and `id-token: write` to the calling job and the image input.
 `id-token: write` lets the attest stage obtain a short-lived GitHub OIDC token;
 signing only happens on protected branches/tags and after the scan gate passes.
+`github.ref_protected` is true only for refs covered by a repository ruleset or
+classic branch/tag protection. Protect the release branches and tags; without a
+protection rule, attestation skips even on `main` or a version tag.
 
 ```yaml
 jobs:

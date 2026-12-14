@@ -58,6 +58,8 @@ printf '\n' >>"$COSIGN_ARGS_FILE"
 printf 'cosign_repository=%s\n' "${COSIGN_REPOSITORY:-}" >>"$COSIGN_ARGS_FILE"
 printf 'sigstore_id_token=%s\n' "${SIGSTORE_ID_TOKEN:-}" >>"$COSIGN_ARGS_FILE"
 printf 'tuf_root=%s\n' "${TUF_ROOT:-}" >>"$COSIGN_ARGS_FILE"
+printf 'github_token=%s\n' "${GITHUB_TOKEN:-}" >>"$COSIGN_ARGS_FILE"
+printf 'github_actor=%s\n' "${GITHUB_ACTOR:-}" >>"$COSIGN_ARGS_FILE"
 
 case "${1:-}" in
 sign)
@@ -119,6 +121,8 @@ make_minimal_tool_path() {
 	grep -Fq -- "login ghcr.io --username actor --password-stdin" "$DOCKER_ARGS_FILE"
 	[ "$(cat "$DOCKER_STDIN_FILE")" = "secret-token" ]
 	! grep -Fq -- "secret-token" "$COSIGN_ARGS_FILE"
+	grep -Fxq 'github_token=' "$COSIGN_ARGS_FILE"
+	grep -Fxq 'github_actor=' "$COSIGN_ARGS_FILE"
 }
 
 @test "writes attestation outputs and the job summary" {
@@ -150,7 +154,8 @@ make_minimal_tool_path() {
 	jq -e --arg sha "$GITHUB_SHA" '.invocation.configSource.digest.sha1 == $sha' "$provenance" >/dev/null
 	jq -e --arg ref "$GITHUB_REF" '.invocation.parameters.ref == $ref' "$provenance" >/dev/null
 	jq -e '.materials | length == 2' "$provenance" >/dev/null
-	jq -e '.metadata.completeness.parameters == true' "$provenance" >/dev/null
+	jq -e '.metadata.completeness.parameters == false' "$provenance" >/dev/null
+	jq -e '.metadata.completeness.materials == false' "$provenance" >/dev/null
 	! grep -Fq -- "secret-token" "$provenance"
 	! grep -Fq -- "secret-token" "$ATTEST_OUTPUT_DIR/summary.md"
 }
