@@ -7,6 +7,44 @@ on:
         required: false
         type: string
         default: ci:lint
+      image_name:
+        description: Optional GHCR image path under the repository owner; no container build when empty
+        required: false
+        type: string
+        default: ""
+      dockerfile:
+        description: Dockerfile path relative to the repository root
+        required: false
+        type: string
+        default: Dockerfile
+      image_context:
+        description: Docker build context relative to the repository root
+        required: false
+        type: string
+        default: .
+      image_target:
+        description: Optional Docker build target
+        required: false
+        type: string
+        default: ""
+      image_platform:
+        description: Single Docker build platform
+        required: false
+        type: string
+        default: linux/amd64
+    outputs:
+      has_image:
+        description: Whether a container image was built
+        value: ${{ jobs.image.outputs.has_image }}
+      image_ref:
+        description: GHCR image reference without a tag
+        value: ${{ jobs.image.outputs.image_ref }}
+      image_tag:
+        description: Immutable-by-convention sha-<short> tag
+        value: ${{ jobs.image.outputs.image_tag }}
+      image_digest:
+        description: Registry manifest digest for the pushed image
+        value: ${{ jobs.image.outputs.image_digest }}
 permissions: {}
 concurrency:
   group: ci-gates-${{ github.workflow }}-${{ github.ref }}
@@ -25,3 +63,23 @@ jobs:
     permissions:
       contents: read
     uses: $/.github/workflows/secret-scan.yml
+  build:
+    name: build
+    needs: secret-scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/build.yml
+  image:
+    name: image
+    needs: build
+    if: ${{ inputs.image_name != '' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/image.yml
+    with:
+      image_name: ${{ inputs.image_name }}
+      dockerfile: ${{ inputs.dockerfile }}
+      image_context: ${{ inputs.image_context }}
+      image_target: ${{ inputs.image_target }}
+      image_platform: ${{ inputs.image_platform }}

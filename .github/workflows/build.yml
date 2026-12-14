@@ -1,0 +1,31 @@
+name: build
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Validate contract
+        run: ./bin/mise exec -- bash .ci-gates/scripts/contract-check.sh .
+      - name: Build
+        run: ./bin/mise run ci:build
+      - name: Test
+        run: ./bin/mise run ci:test
