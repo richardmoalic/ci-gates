@@ -128,6 +128,20 @@ statements are recorded in the job summary so they are auditable.
   identity token.
 - Push images as `sha-<short>`; promote by validating and re-tagging that
   digest in the registry. Never rebuild during release.
+- The in-run `verify` stage pins the Fulcio certificate identity to the platform
+  repository's `attest.yml` workflow path and the GitHub OIDC issuer, and pins
+  the caller repository, ref, commit, and event through the certificate claims.
+  It then validates the SLSA v0.2 statement digest, exact builder commit, build
+  type, and source ref/commit. It runs with only `contents: read` and
+  `packages: read`, receives no `id-token`, and is a smoke check, not the
+  consumer trust path.
+- The `publish` stage re-verifies the signature and provenance in the publish
+  job, runs only on protected Git tags, requires the target tag to equal the
+  checked-out Git tag, rejects `latest` and `sha-*`, and refuses to overwrite an
+  existing tag at a different digest. It promotes `image_ref@image_digest` with
+  `crane copy --no-clobber` and requires the promoted tag to resolve back to the
+  verified digest. It runs with only `contents: read` and `packages: write`, with
+  no `id-token` and no consumer tasks.
 - Releases must be traceable to the tested, signed, attested digest.
 - Consumer verification pins the Fulcio certificate identity/issuer and the
   expected source/builder claims. The provenance `builder.id` is a claim, not
@@ -151,7 +165,8 @@ statements are recorded in the job summary so they are auditable.
 | FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |
 | FR PL-7, PL-8 (signing, attestation, verify) | `attest` + `verify` stages |
 | FR PL-7 (keyless identity/provenance) | `attest` stage + ADR-0011 |
-| FR PL-9 (digest promotion) | `publish` stage |
+| FR PL-8 (independent verification) | Consumer `verify.yml` + trust policy (planned) |
+| FR PL-9 (digest promotion) | `publish` stage + ADR-0012 |
 | FR PL-10 (platform release) | Platform self-release workflow (not the consumer pipeline) |
 
-Related ADRs: 0005, 0006, 0007, 0009, 0011.
+Related ADRs: 0005, 0006, 0007, 0009, 0011, 0012.

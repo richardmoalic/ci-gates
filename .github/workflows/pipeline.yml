@@ -104,6 +104,39 @@ on:
       attestation_artifact:
         description: Artifact name containing the provenance and summary
         value: ${{ jobs.attest.outputs.attestation_artifact }}
+      has_verification:
+        description: Whether the signature and provenance were verified
+        value: ${{ jobs.verify.outputs.has_verification }}
+      verified_digest:
+        description: Full image reference including the verified digest
+        value: ${{ jobs.verify.outputs.verified_digest }}
+      certificate_identity:
+        description: Pinned Fulcio certificate identity pattern used for verification
+        value: ${{ jobs.verify.outputs.certificate_identity }}
+      oidc_issuer:
+        description: Pinned OIDC issuer used for verification
+        value: ${{ jobs.verify.outputs.oidc_issuer }}
+      verification_artifact:
+        description: Artifact name containing the verification report and summary
+        value: ${{ jobs.verify.outputs.verification_artifact }}
+      published:
+        description: Whether the verified digest was promoted to the release tag
+        value: ${{ jobs.publish.outputs.published }}
+      publish_mode:
+        description: created or unchanged
+        value: ${{ jobs.publish.outputs.publish_mode }}
+      published_ref:
+        description: Full image reference including the immutable release tag
+        value: ${{ jobs.publish.outputs.published_ref }}
+      published_digest:
+        description: Digest resolved from the promoted release tag
+        value: ${{ jobs.publish.outputs.published_digest }}
+      published_tag:
+        description: Immutable release tag applied to the digest
+        value: ${{ jobs.publish.outputs.published_tag }}
+      publish_artifact:
+        description: Artifact name containing the publish report and summary
+        value: ${{ jobs.publish.outputs.publish_artifact }}
 permissions: {}
 concurrency:
   group: ci-gates-${{ github.workflow }}-${{ github.ref }}
@@ -175,3 +208,31 @@ jobs:
     with:
       image_ref: ${{ needs.image.outputs.image_ref }}
       image_digest: ${{ needs.image.outputs.image_digest }}
+  verify:
+    name: verify
+    needs: [image, attest]
+    # Only a freshly attested image on a protected ref can be smoke-verified.
+    # Non-container and unprotected runs skip cleanly.
+    if: ${{ !cancelled() && github.ref_protected && needs.image.outputs.has_image == 'true' && needs.attest.result == 'success' && needs.attest.outputs.has_attestation == 'true' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: $/.github/workflows/verify.yml
+    with:
+      image_ref: ${{ needs.image.outputs.image_ref }}
+      image_digest: ${{ needs.image.outputs.image_digest }}
+  publish:
+    name: publish
+    needs: [image, attest, verify]
+    # Promotion is limited to protected Git tags whose image was scanned,
+    # attested, and smoke-verified in this run. No rebuild and no cross-run
+    # artifact input.
+    if: ${{ !cancelled() && github.ref_protected && startsWith(github.ref, 'refs/tags/') && needs.image.outputs.has_image == 'true' && needs.attest.outputs.has_attestation == 'true' && needs.verify.result == 'success' && needs.verify.outputs.has_verification == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/publish.yml
+    with:
+      image_ref: ${{ needs.image.outputs.image_ref }}
+      image_digest: ${{ needs.image.outputs.image_digest }}
+      target_tag: ${{ github.ref_name }}

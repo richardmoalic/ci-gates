@@ -1,0 +1,113 @@
+name: verify
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: GHCR image reference without a tag
+        required: false
+        type: string
+        default: ""
+      image_digest:
+        description: Immutable sha256 digest to verify
+        required: false
+        type: string
+        default: ""
+    outputs:
+      has_verification:
+        description: Whether the signature and provenance were verified
+        value: ${{ jobs.verify.outputs.has_verification }}
+      image_ref:
+        description: Verified GHCR image reference without a tag
+        value: ${{ jobs.verify.outputs.image_ref }}
+      image_digest:
+        description: Verified sha256 digest
+        value: ${{ jobs.verify.outputs.image_digest }}
+      verified_digest:
+        description: Full image reference including the verified digest
+        value: ${{ jobs.verify.outputs.verified_digest }}
+      certificate_identity:
+        description: Pinned Fulcio certificate identity pattern used for verification
+        value: ${{ jobs.verify.outputs.certificate_identity }}
+      oidc_issuer:
+        description: Pinned OIDC issuer used for verification
+        value: ${{ jobs.verify.outputs.oidc_issuer }}
+      source_ref:
+        description: Source ref recorded in the verified provenance
+        value: ${{ jobs.verify.outputs.source_ref }}
+      source_digest:
+        description: Source commit recorded in the verified provenance
+        value: ${{ jobs.verify.outputs.source_digest }}
+      verification_artifact:
+        description: Artifact name containing the verification report and summary
+        value: ${{ jobs.verify.outputs.verification_artifact }}
+permissions: {}
+jobs:
+  verify:
+    name: verify
+    # No job-level skip: verification is a gate and fails closed when called
+    # without a signed image. The pipeline calls it only for protected refs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      has_verification: ${{ steps.verify.outputs.has_verification }}
+      image_ref: ${{ steps.verify.outputs.image_ref }}
+      image_digest: ${{ steps.verify.outputs.image_digest }}
+      verified_digest: ${{ steps.verify.outputs.verified_digest }}
+      certificate_identity: ${{ steps.verify.outputs.certificate_identity }}
+      oidc_issuer: ${{ steps.verify.outputs.oidc_issuer }}
+      source_ref: ${{ steps.verify.outputs.source_ref }}
+      source_digest: ${{ steps.verify.outputs.source_digest }}
+      verification_artifact: ${{ steps.verify.outputs.verification_artifact }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Stage verify script
+        run: |
+          set -euo pipefail
+
+          cp .ci-gates/scripts/verify.sh "$RUNNER_TEMP/verify.sh"
+          chmod +x "$RUNNER_TEMP/verify.sh"
+          rm -rf .ci-gates
+      - name: Verify signature and provenance
+        id: verify
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          CI_GATES_REPOSITORY: ${{ job.workflow_repository }}
+          CI_GATES_SHA: ${{ job.workflow_sha }}
+          VERIFY_OUTPUT_DIR: ${{ runner.temp }}/verify-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/verify.sh"
+      - name: Upload verification artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verify-results
+          path: ${{ runner.temp }}/verify-output
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Append verification summary
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          summary="$RUNNER_TEMP/verify-output/summary.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+          fi

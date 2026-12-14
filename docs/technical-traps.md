@@ -280,4 +280,18 @@ gate verdicts; never weaken a gate to work around a trap.
   `image_ref@sha256:<digest>`. Never add a long-lived cosign key or a
   consumer-provided Sigstore token to make signing work.
 
-Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011.
+## 30. Publishing rewrites a release tag or promotes an unverified digest
+
+- **Symptom:** a release tag points at an image that was never scanned, signed,
+  or attested, or a published tag silently changes to a different digest.
+- **Cause:** promotion trusts an input tag to resolve to the right digest,
+  overwrites an existing version tag, or uses a caller-supplied "verified" flag
+  without checking the signature and provenance itself.
+- **Fix:** publish only on protected Git tags, require `TARGET_TAG` to equal the
+  checked-out tag, re-run signature and SLSA verification inside the publish
+  job, copy `image_ref@image_digest` with `crane copy --no-clobber`, fail if an
+  existing tag resolves to a different digest, and require the promoted tag to
+  resolve back to the verified digest. Consumers must protect release tags and
+  never move a published tag.
+
+Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012.

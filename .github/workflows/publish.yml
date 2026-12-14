@@ -1,0 +1,139 @@
+name: publish
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: GHCR image reference without a tag
+        required: false
+        type: string
+        default: ""
+      image_digest:
+        description: Immutable sha256 digest to promote
+        required: false
+        type: string
+        default: ""
+      target_tag:
+        description: Protected Git tag to promote the digest to
+        required: false
+        type: string
+        default: ""
+    outputs:
+      published:
+        description: Whether the digest was promoted
+        value: ${{ jobs.publish.outputs.published }}
+      publish_mode:
+        description: created or unchanged
+        value: ${{ jobs.publish.outputs.publish_mode }}
+      image_ref:
+        description: Promoted GHCR image reference without a tag
+        value: ${{ jobs.publish.outputs.image_ref }}
+      image_digest:
+        description: Promoted sha256 digest
+        value: ${{ jobs.publish.outputs.image_digest }}
+      published_ref:
+        description: Full image reference including the immutable release tag
+        value: ${{ jobs.publish.outputs.published_ref }}
+      published_digest:
+        description: Digest resolved from the promoted tag
+        value: ${{ jobs.publish.outputs.published_digest }}
+      published_tag:
+        description: Immutable release tag applied to the digest
+        value: ${{ jobs.publish.outputs.published_tag }}
+      publish_artifact:
+        description: Artifact name containing the publish report and summary
+        value: ${{ jobs.publish.outputs.publish_artifact }}
+permissions: {}
+jobs:
+  publish:
+    name: publish
+    # Publishing is allowed only for a complete image on a protected Git tag.
+    # The script repeats the protected-tag and target-tag checks.
+    if: ${{ inputs.image_ref != '' && inputs.image_digest != '' && inputs.target_tag != '' && github.ref_protected && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      publish_mode: ${{ steps.publish.outputs.publish_mode }}
+      image_ref: ${{ steps.publish.outputs.image_ref }}
+      image_digest: ${{ steps.publish.outputs.image_digest }}
+      published_ref: ${{ steps.publish.outputs.published_ref }}
+      published_digest: ${{ steps.publish.outputs.published_digest }}
+      published_tag: ${{ steps.publish.outputs.published_tag }}
+      publish_artifact: ${{ steps.publish.outputs.publish_artifact }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Stage verify and publish scripts
+        run: |
+          set -euo pipefail
+
+          scripts_dir="$RUNNER_TEMP/publish-scripts"
+          mkdir -p "$scripts_dir"
+          cp .ci-gates/scripts/verify.sh "$scripts_dir/verify.sh"
+          cp .ci-gates/scripts/publish.sh "$scripts_dir/publish.sh"
+          chmod +x "$scripts_dir/verify.sh" "$scripts_dir/publish.sh"
+          rm -rf .ci-gates
+      - name: Re-verify signature and provenance
+        id: verify
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          CI_GATES_REPOSITORY: ${{ job.workflow_repository }}
+          CI_GATES_SHA: ${{ job.workflow_sha }}
+          VERIFY_OUTPUT_DIR: ${{ runner.temp }}/publish-verify-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/publish-scripts/verify.sh"
+      - name: Collect verification report
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/publish-output"
+          cp "$RUNNER_TEMP/publish-verify-output/verification.json" \
+            "$RUNNER_TEMP/publish-output/verification.json"
+      - name: Promote verified digest to the release tag
+        id: publish
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          TARGET_TAG: ${{ inputs.target_tag }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          PUBLISH_OUTPUT_DIR: ${{ runner.temp }}/publish-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./bin/mise exec -- bash "$RUNNER_TEMP/publish-scripts/publish.sh"
+      - name: Upload publish artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: publish-results
+          path: ${{ runner.temp }}/publish-output
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Append verification and publish summaries
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          for summary in \
+            "$RUNNER_TEMP/publish-verify-output/summary.md" \
+            "$RUNNER_TEMP/publish-output/summary.md"; do
+            if [ -f "$summary" ]; then
+              cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+            fi
+          done
