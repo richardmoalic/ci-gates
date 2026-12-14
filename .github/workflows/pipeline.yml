@@ -1,0 +1,27 @@
+name: pipeline
+on:
+  workflow_call:
+    inputs:
+      lint_task:
+        description: Optional consumer lint task; skipped when the task is absent
+        required: false
+        type: string
+        default: ci:lint
+permissions: {}
+concurrency:
+  group: ci-gates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  quality:
+    name: quality
+    permissions:
+      contents: read
+    uses: $/.github/workflows/quality.yml
+    with:
+      lint_task: ${{ inputs.lint_task }}
+  secret-scan:
+    name: secret-scan
+    needs: quality
+    permissions:
+      contents: read
+    uses: $/.github/workflows/secret-scan.yml

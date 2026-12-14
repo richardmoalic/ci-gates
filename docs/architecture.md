@@ -54,9 +54,9 @@ signed semver tags and `@v1`; release-please is optional and platform-only
 
 ```text
 .github/workflows/
-  pipeline.yml          # planned: consumer entry point
-  quality.yml           # planned: internal stage
-  secret-scan.yml       # planned: internal stage
+  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan)
+  quality.yml           # implemented: internal stage
+  secret-scan.yml       # implemented: internal stage
   build.yml             # planned: internal stage
   scan.yml              # planned: internal stage
   attest.yml            # planned: internal stage
@@ -75,6 +75,7 @@ scripts/
   remote-exec-lint.sh   # implemented: reject curl/wget piped into a shell
   secret-scan.sh        # implemented: gitleaks wrapper for staged/history scans
   contract-check.sh     # implemented: validate required ci:* tasks
+  commit-lint.sh        # implemented: validate HEAD or a commit range
   run-manifest.sh       # implemented: write ci-tools.json
   vex-gate.sh           # planned only if VEX matching is non-trivial
 docs/
@@ -91,8 +92,15 @@ docs/
 gates separately from the quality workflow.
 
 Platform scripts are not copied into consumer repositories. Reusable stage
-workflows must run them from a `ci-gates` checkout at the pinned ref, while the
-consumer's committed `bin/mise` provides the locked tools.
+workflows check out the platform repository at the same commit as the called
+workflow (`job.workflow_repository` / `job.workflow_sha`) and run the scripts
+through the consumer's committed `bin/mise`, which provides the locked tools.
+Nested stage calls use `$/` so they resolve to that same commit rather than a
+floating branch or tag.
+
+The current entry pipeline composes `quality` and `secret-scan`. The remaining
+stages are implemented in later increments; until `build` lands, the pipeline
+validates `ci:build` and `ci:test` but does not execute them.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -137,8 +145,9 @@ workflow outside the platform pipeline.
 | `mise` substrate, wrapper, lockfile | Implemented |
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
-| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan | Implemented |
-| `pipeline.yml` and seven stage workflows | Planned |
+| `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint | Implemented |
+| `pipeline.yml`, `quality`, `secret-scan` | Implemented |
+| `build`, `scan`, `attest`, `verify`, `publish` | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |

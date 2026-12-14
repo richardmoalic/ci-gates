@@ -1,0 +1,69 @@
+name: quality
+on:
+  workflow_call:
+    inputs:
+      lint_task:
+        description: Optional consumer lint task; skipped when the task is absent
+        required: false
+        type: string
+        default: ci:lint
+    outputs:
+      has_lint:
+        description: Whether the consumer defines the optional lint task
+        value: ${{ jobs.quality.outputs.has_lint }}
+permissions: {}
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      has_lint: ${{ steps.contract.outputs.has_lint }}
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout ci-gates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Check lockfile
+        run: ./bin/mise lock --check
+      - name: Validate contract
+        id: contract
+        run: ./bin/mise exec -- bash .ci-gates/scripts/contract-check.sh .
+      - name: Lint action and image pins
+        run: ./bin/mise exec -- bash .ci-gates/scripts/pin-lint.sh .
+      - name: Lint remote execution
+        run: ./bin/mise exec -- bash .ci-gates/scripts/remote-exec-lint.sh .
+      - name: Validate commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ./bin/mise exec -- bash .ci-gates/scripts/commit-lint.sh .
+      - name: Generate tool manifest
+        env:
+          RUN_MANIFEST_OUTPUT: ${{ runner.temp }}/ci-tools.json
+        run: |
+          set -euo pipefail
+
+          ./bin/mise exec -- bash .ci-gates/scripts/run-manifest.sh
+          cat "$RUN_MANIFEST_OUTPUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '```json'
+              cat "$RUN_MANIFEST_OUTPUT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Run optional consumer lint
+        if: ${{ inputs.lint_task != '' && steps.contract.outputs.has_lint == 'true' }}
+        run: ./bin/mise run "${{ inputs.lint_task }}"
