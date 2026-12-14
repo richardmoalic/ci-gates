@@ -42,6 +42,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0008 | Local workflow testing with act |
 | 0009 | Separate platform release from the consumer pipeline |
 | 0010 | Vulnerability gate and OpenVEX policy |
+| 0011 | Keyless attestation and SLSA provenance |
 
 ---
 
@@ -95,7 +96,7 @@ mise/ci.toml             baseline tool manifest (shared)
 mise.toml                consumer config (includes baseline, ci:* tasks)
 mise.lock                multi-arch lockfile (committed)
 .github/workflows/       entry pipeline, reusable stages, self-CI/self-test, optional platform release
-scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, build-image, scan, contract-check, run-manifest
+scripts/                 pin-lint, remote-exec-lint, secret-scan, commit-lint, build-image, scan, attest, contract-check, run-manifest
 docs/                    PRD, architecture, onboarding/contract, security, testing, traps
 .agent/decisions/        ADRs (authoritative)
 ```
@@ -135,7 +136,7 @@ Security is a first-class requirement; the output is only as trustworthy as the 
 - Two-level trust: in-run smoke check vs independent consumer verification.
 - No secrets in shell; pass via `env:` + `--password-stdin`; redact logs.
 
-Related ADRs: 0005, 0006, 0007, 0010.
+Related ADRs: 0005, 0006, 0007, 0010, 0011.
 
 ---
 
@@ -155,7 +156,7 @@ Every significant feature includes tests. Full strategy: [`docs/testing.md`](doc
 
 **Regression prevention:** a gate is only fixed when a failing fixture proves it now fails/passes correctly.
 
-Related ADRs: 0005, 0006, 0010.
+Related ADRs: 0005, 0006, 0010, 0011.
 
 ---
 
@@ -211,6 +212,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **Shell permission splitting.** Reviewer allow-lists match per shell segment; `... | head` needs `head` allowed.
 - **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, publish, and platform self-release on GitHub.
 - **Release-please is not a pipeline stage.** Keep platform self-release separate; never impose release-please on consumers.
+- **Keyless signing needs protected refs and OIDC.** The attest job needs `id-token: write` and `packages: write`; never sign an unprotected ref or pass a consumer-supplied Sigstore token.
 - **Nested stage refs.** Use `$/` so stage workflows resolve to the entry workflow's commit; actionlint 1.7.12 needs narrow `job.workflow_*` ignores.
 - **Container image permissions.** Keep `packages: write` in the isolated image job; fork PRs cannot push, and Dockerfiles must be self-contained because the image job does not run consumer tasks.
 

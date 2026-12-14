@@ -1,9 +1,9 @@
 # Consumer Onboarding & Contract
 
 Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
-currently implements `quality`, `secret-scan`, `build`, and `scan`; the
-signing/provenance and release stages are planned. Do not adopt the pipeline for
-production release builds until `attest`, `verify`, and `publish` land.
+currently implements `quality`, `secret-scan`, `build`, `scan`, and `attest`;
+the verification and release stages are planned. Do not adopt the pipeline for
+production release builds until `verify` and `publish` land.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -82,7 +82,9 @@ runs and SARIF remains in the `scan-results` artifact, but GitHub code scanning
 upload is skipped for those runs.
 
 Non-container consumers set no image options. A single-container consumer adds
-`packages: write` to the calling job and the image input:
+`packages: write` and `id-token: write` to the calling job and the image input.
+`id-token: write` lets the attest stage obtain a short-lived GitHub OIDC token;
+signing only happens on protected branches/tags and after the scan gate passes.
 
 ```yaml
 jobs:
@@ -90,6 +92,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
       packages: write
       security-events: write
     uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
@@ -128,6 +131,11 @@ Outputs:
 | `trivy_report` | Trivy JSON filename inside the scan artifact |
 | `sarif` | SARIF filename inside the scan artifact; empty when unavailable |
 | `has_sarif` | `true` when SARIF was generated |
+| `has_attestation` | `true` when the image digest was signed and attested; empty when skipped |
+| `signed_digest` | Full image reference including the signed digest |
+| `builder_id` | SLSA builder identity recorded in provenance |
+| `provenance_file` | Provenance filename inside the attest artifact |
+| `attestation_artifact` | Artifact name containing provenance and summary |
 
 The pipeline currently:
 
@@ -147,10 +155,16 @@ The pipeline currently:
   artifacts. Container targets use `image_ref@image_digest`; non-container
   targets use `ci:scan-target` or the repository root. The optional OSV advisory
   scan is a secondary, non-blocking signal.
+- `attest`: on protected branches/tags, after a successful container scan, signs
+  `image_ref@image_digest` with keyless Sigstore and attaches SLSA v0.2
+  provenance. It uploads an `attest-results` audit artifact and writes
+  `has_attestation`, `signed_digest`, `builder_id`, and related outputs. It does
+  not run consumer tasks, does not receive consumer secrets, and skips cleanly
+  for non-container consumers and unprotected refs.
 
-`attest`, `verify`, and `publish` are not implemented yet. Consumers pin the
-protected `@v1` tag, or a full SHA for stronger immutability. Breaking contract
-changes require a new major version.
+`verify` and `publish` are not implemented yet. Consumers pin the protected
+`@v1` tag, or a full SHA for stronger immutability. Breaking contract changes
+require a new major version.
 
 ## 5. Scan policy and VEX
 

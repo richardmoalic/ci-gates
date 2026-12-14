@@ -76,17 +76,29 @@ to fork tokens.
 The optional OSV advisory scan runs only after the blocking gate passes and
 cannot change the verdict.
 
+The `attest` stage signs the immutable `image_ref@image_digest` with keyless
+Sigstore (`cosign` + Fulcio/Rekor) and attaches SLSA v0.2 provenance. It runs
+only for container consumers on protected branches/tags (`github.ref_protected`)
+and only after the scan verdict passes. The attest job has only `contents: read`,
+`packages: write`, and `id-token: write`; it runs no consumer tasks, stages its
+script outside the workspace, removes the platform checkout before signing, and
+scrubs `COSIGN_*`/`SIGSTORE_*`/`TUF_*` environment configuration. GHCR writes go
+through a temporary Docker config populated with `--password-stdin`; the
+workflow token is removed from the environment before cosign runs. The
+provenance predicate is written to an `attest-results` audit artifact, while the
+registry digest and its signatures/attestations remain the contract.
+
 ## 3. Repository shape
 
 ```text
 .github/workflows/
-  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan)
+  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan -> attest)
   quality.yml           # implemented: internal stage
   secret-scan.yml       # implemented: internal stage
   build.yml             # implemented: build/test stage
   image.yml             # implemented: optional container image stage
   scan.yml              # implemented: SBOM, vuln/VEX gate, SARIF stage
-  attest.yml            # planned: internal stage
+  attest.yml            # implemented: keyless signing + SLSA provenance stage
   verify.yml            # planned: in-run and consumer verification
   publish.yml           # planned: immutable digest promotion
   ci.yml                # implemented: platform self-CI quality
@@ -105,6 +117,7 @@ scripts/
   commit-lint.sh        # implemented: validate HEAD or a commit range
   build-image.sh        # implemented: build/push the optional GHCR image
   scan.sh               # implemented: target resolution, SBOM, VEX, vuln gate, SARIF
+  attest.sh             # implemented: validate, sign, attach provenance, outputs
   run-manifest.sh       # implemented: write ci-tools.json
 docs/
   architecture.md       # this document
@@ -126,9 +139,9 @@ through the consumer's committed `bin/mise`, which provides the locked tools.
 Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
-The current entry pipeline composes `quality`, `secret-scan`, `build`, and
-`scan`. The signing, verification, and publication stages are implemented in
-later increments. `ci:build` and `ci:test` always execute. The optional `image`
+The current entry pipeline composes `quality`, `secret-scan`, `build`, `scan`,
+and `attest`. The verification and publication stages are implemented in later
+increments. `ci:build` and `ci:test` always execute. The optional `image`
 job is a separate workflow and caller job, so only container consumers grant
 `packages: write`; it builds a self-contained Dockerfile without running
 consumer tasks. The scan job stages its script outside the workspace and
@@ -180,8 +193,8 @@ workflow outside the platform pipeline.
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
-| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan` | Implemented |
-| `attest`, `verify`, `publish` | Planned |
+| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan`, `attest` | Implemented |
+| `verify`, `publish` | Planned |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
@@ -196,3 +209,4 @@ workflow outside the platform pipeline.
 - ADR-0008: local workflow testing with act
 - ADR-0009: separate platform release from the consumer pipeline
 - ADR-0010: vulnerability gate and OpenVEX policy
+- ADR-0011: keyless attestation and SLSA provenance

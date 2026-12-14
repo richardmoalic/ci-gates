@@ -20,6 +20,7 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | [0008](0008-local-workflow-testing-with-act.md) | Local workflow testing with act | Accepted |
 | [0009](0009-platform-release-separation.md) | Separate platform release from the consumer pipeline | Accepted |
 | [0010](0010-vulnerability-gate-and-vex.md) | Vulnerability gate and OpenVEX policy | Accepted |
+| [0011](0011-keyless-attestation-and-provenance.md) | Keyless attestation and SLSA provenance for container digests | Accepted |
 
 ## Open product decisions
 
@@ -27,7 +28,6 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 |---|---|---|---|
 | D-1 | Consumer reference style: moving `@v1` tag vs full SHA | `@v1` for internal `ci-gates` (Renovate-friendly, tag-protected); full SHA mandatory for third-party actions | M1 |
 | D-2 | Platform hosting: dedicated `ci-gates` repo vs org `.github` repo | Dedicated `ci-gates` repository for clean semver and self-testing | M1 |
-| D-4 | Attestation granularity: artifact/image-level vs step-level | Artifact/image signing + SLSA provenance in v1; evaluate step-level post-v1 | M3 |
 | D-5 | Optional pre-baked tool images in v1 vs deferred | Design manifest cleanly from M1; ship pre-baked images only on offline/self-hosted demand | M4 |
 
 ## Known risks
@@ -41,4 +41,5 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | Consumers override baseline pins and reintroduce drift | High | Medium | Emit per-run tool inventories; document language-only overrides; surface overrides. |
 | Moving `@v1` tag targeted for compromise | Low | High | Protect release tags; require reviewer approval; support SHA pinning. |
 | Strict default gate blocks unfixable base CVEs | Medium | Medium | Configurable threshold; `--ignore-unfixed`; Git-backed VEX workflow. |
+| Keyless signing depends on GitHub OIDC and Sigstore services | Medium | High | Protected-ref gating; blocking failure; independent verification; document the public-good dependency. |
 | Renovate lockfile updates blocked in restricted modes | Medium | Medium | Pin a `mise` version supporting safe-mode updates; document self-hosted runner needs. |
