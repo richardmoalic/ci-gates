@@ -37,7 +37,8 @@ Complete the M3 consumer trust path:
 - `git diff --check`: passed.
 - Review follow-up: consumer workflow uses the pinned ci-gates toolchain, adds
   mode output, rejects `sha-*`, validates event names, and tests explicit
-  source-owner derivation.
+  source-owner derivation. The in-run verify and publish steps re-assert trust
+  anchors after `mise exec`.
 
 ## History snapshot
 
