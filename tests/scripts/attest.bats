@@ -134,6 +134,7 @@ make_minimal_tool_path() {
 	grep -qx 'image_digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$GITHUB_OUTPUT"
 	grep -qx 'signed_digest=ghcr.io/exampleorg/my-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$GITHUB_OUTPUT"
 	grep -qx "builder_id=https://github.com/richardmoalic/ci-gates/.github/workflows/attest.yml@$(printf 'b%.0s' {1..40})" "$GITHUB_OUTPUT"
+	grep -qx "builder_sha=$(printf 'b%.0s' {1..40})" "$GITHUB_OUTPUT"
 	grep -qx 'provenance_file=provenance.json' "$GITHUB_OUTPUT"
 	grep -qx 'source_ref=refs/heads/main' "$GITHUB_OUTPUT"
 	grep -qx "source_digest=$GITHUB_SHA" "$GITHUB_OUTPUT"

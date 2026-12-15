@@ -98,6 +98,9 @@ on:
       builder_id:
         description: SLSA builder identity recorded in provenance
         value: ${{ jobs.attest.outputs.builder_id }}
+      builder_sha:
+        description: ci-gates commit recorded as the provenance builder
+        value: ${{ jobs.attest.outputs.builder_sha }}
       provenance_file:
         description: Provenance filename inside the attest artifact
         value: ${{ jobs.attest.outputs.provenance_file }}

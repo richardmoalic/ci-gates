@@ -92,6 +92,10 @@ auth)
 	cat >"$CRANE_STDIN_FILE"
 	exit "${CRANE_LOGIN_EXIT_CODE:-0}"
 	;;
+digest)
+	printf '%s\n' "${CRANE_DIGEST_VALUE:-$IMAGE_DIGEST}"
+	exit "${CRANE_DIGEST_EXIT_CODE:-0}"
+	;;
 *)
 	echo "unexpected crane command: ${1:-}" >&2
 	exit 1
@@ -447,4 +451,121 @@ make_minimal_tool_path() {
 
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"crane is required"* ]]
+}
+
+@test "consumer mode verifies explicit source, builder, and release tag" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_SOURCE_REPOSITORY="exampleorg/repo"
+	export VERIFY_SOURCE_REF="refs/tags/v1.2.3"
+	export VERIFY_SOURCE_SHA="$(printf 'd%.0s' {1..40})"
+	export VERIFY_SOURCE_EVENT="push"
+	export VERIFY_BUILDER_SHA="$(printf 'e%.0s' {1..40})"
+	export VERIFY_IMAGE_TAG="v1.2.3"
+	export CRANE_DIGEST_VALUE="$IMAGE_DIGEST"
+
+	write_attestation_fixture \
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"https://github.com/richardmoalic/ci-gates/.github/workflows/attest.yml@$VERIFY_BUILDER_SHA" \
+		"https://github.com/richardmoalic/ci-gates/build/v1" \
+		"git+https://github.com/exampleorg/repo@refs/tags/v1.2.3" \
+		"$VERIFY_SOURCE_SHA"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 0 ]
+	grep -Fq -- "digest ghcr.io/exampleorg/my-app:v1.2.3" "$CRANE_ARGS_FILE"
+	grep -Fq -- "verify --certificate-identity-regexp $(expected_identity_regexp) --certificate-github-workflow-repository exampleorg/repo --certificate-github-workflow-ref refs/tags/v1.2.3 --certificate-github-workflow-sha $VERIFY_SOURCE_SHA --certificate-github-workflow-trigger push --certificate-oidc-issuer https://token.actions.githubusercontent.com --timeout 5m ghcr.io/exampleorg/my-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$COSIGN_ARGS_FILE"
+	grep -qx 'has_verification=true' "$GITHUB_OUTPUT"
+	grep -qx 'mode=consumer' "$GITHUB_OUTPUT"
+	grep -qx 'image_tag=v1.2.3' "$GITHUB_OUTPUT"
+	grep -qx "source_repository=exampleorg/repo" "$GITHUB_OUTPUT"
+	grep -qx "source_ref=refs/tags/v1.2.3" "$GITHUB_OUTPUT"
+	grep -qx "source_digest=$VERIFY_SOURCE_SHA" "$GITHUB_OUTPUT"
+	grep -qx "source_event=push" "$GITHUB_OUTPUT"
+	grep -qx "builder_sha=$VERIFY_BUILDER_SHA" "$GITHUB_OUTPUT"
+	grep -qx 'verification_artifact=consumer-verify-results' "$GITHUB_OUTPUT"
+
+	report="$VERIFY_OUTPUT_DIR/verification.json"
+	jq -e '.mode == "consumer"' "$report" >/dev/null
+	jq -e '.image_tag == "v1.2.3"' "$report" >/dev/null
+	jq -e --arg repository "exampleorg/repo" '.provenance.source_repository == $repository' "$report" >/dev/null
+	jq -e --arg sha "$VERIFY_BUILDER_SHA" '.provenance.builder_sha == $sha' "$report" >/dev/null
+	[[ "$(cat "$VERIFY_OUTPUT_DIR/summary.md")" == *'### Independent consumer verification'* ]]
+	[[ "$(cat "$VERIFY_OUTPUT_DIR/summary.md")" == *'independent verification against the consumer-pinned'* ]]
+}
+
+@test "consumer mode rejects a tag that resolves to a different digest" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_IMAGE_TAG="v1.2.3"
+	export CRANE_DIGEST_VALUE="sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"resolves to sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "consumer mode rejects an invalid release tag" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_IMAGE_TAG="bad/tag"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VERIFY_IMAGE_TAG is not a valid OCI tag"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "consumer mode rejects the latest tag" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_IMAGE_TAG="Latest"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VERIFY_IMAGE_TAG must not be latest"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "rejects an unsupported verification mode" {
+	export VERIFY_MODE="other"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VERIFY_MODE must be in-run or consumer"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "rejects an explicit builder SHA that is not a commit" {
+	export VERIFY_BUILDER_SHA="not-a-sha"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"CI_GATES_SHA or VERIFY_BUILDER_SHA"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "rejects an explicit pull-request source ref" {
+	export VERIFY_SOURCE_REF="refs/pull/1/merge"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"requires a branch or tag ref"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "fails actionably when a release tag cannot be resolved" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_IMAGE_TAG="v1.2.3"
+	export CRANE_DIGEST_EXIT_CODE="1"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"Could not resolve ghcr.io/exampleorg/my-app:v1.2.3"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
 }

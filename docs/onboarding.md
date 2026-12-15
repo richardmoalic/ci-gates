@@ -2,9 +2,9 @@
 
 Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
 implements `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, and
-`publish`; the independent consumer verification workflow and guide are planned.
-Do not adopt the pipeline for production release builds until the consumer
-verification workflow lands.
+`publish`. The independent consumer verification workflow is implemented in
+[`docs/consumer-verification.md`](consumer-verification.md); live
+Sigstore/GHCR E2E remains release validation work.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -155,6 +155,7 @@ Outputs:
 | `has_attestation` | `true` when the image digest was signed and attested; empty when skipped |
 | `signed_digest` | Full image reference including the signed digest |
 | `builder_id` | SLSA builder identity recorded in provenance |
+| `builder_sha` | Exact ci-gates commit recorded as the provenance builder |
 | `provenance_file` | Provenance filename inside the attest artifact |
 | `attestation_artifact` | Artifact name containing provenance and summary |
 | `has_verification` | `true` when the signature and SLSA provenance were verified; empty when skipped |
@@ -190,9 +191,9 @@ The pipeline currently:
 - `attest`: on protected branches/tags, after a successful container scan, signs
   `image_ref@image_digest` with keyless Sigstore and attaches SLSA v0.2
   provenance. It uploads an `attest-results` audit artifact and writes
-  `has_attestation`, `signed_digest`, `builder_id`, and related outputs. It does
-  not run consumer tasks, does not receive consumer secrets, and skips cleanly
-  for non-container consumers and unprotected refs.
+  `has_attestation`, `signed_digest`, `builder_id`, `builder_sha`, and related
+  outputs. It does not run consumer tasks, does not receive consumer secrets,
+  and skips cleanly for non-container consumers and unprotected refs.
 - `verify`: in-run smoke check after attestation. It pins the Fulcio certificate
   identity to the platform `attest.yml` workflow path and the GitHub OIDC issuer,
   pins the caller repository, ref, commit, and event through the certificate
@@ -295,7 +296,18 @@ read access for the separate scan job.
 - Pin base images by `@sha256` in the Dockerfile. `pin-lint` rejects floating
   image tags.
 
-## 7. Consumer responsibilities
+## 7. Independent verification
+
+The in-run `verify` stage is a smoke check, not the consumer trust path. Call
+`.github/workflows/consumer-verify.yml@v1` after publication, or later from a
+manual/scheduled workflow, to verify the released digest against your pinned
+source, builder commit, and image digest. See
+[`docs/consumer-verification.md`](consumer-verification.md) for the trust-policy
+inputs, outputs, same-run and historical examples, and limitations. The calling
+job needs only `contents: read` and `packages: read`; verification does not use
+OIDC or registry writes.
+
+## 8. Consumer responsibilities
 
 Consumers own:
 
@@ -308,7 +320,7 @@ Consumers own:
 Consumers do not need to copy platform gates, pin tool versions in workflow
 YAML, or create a `CONTRACT.md` file.
 
-## 8. Required repository hygiene
+## 9. Required repository hygiene
 
 - `mise.toml` includes the ci-gates baseline manifest.
 - `mise.lock` is committed and matches the manifest.
@@ -321,7 +333,10 @@ YAML, or create a `CONTRACT.md` file.
 - [`docs/architecture.md`](architecture.md)
 - [`docs/security.md`](security.md)
 - [`docs/testing.md`](testing.md)
+- [`docs/consumer-verification.md`](consumer-verification.md)
 - ADR-0002: consumer task contract over language detection
 - ADR-0005: immutability gate and immutable digest promotion
+- ADR-0006: two-level trust boundary
 - ADR-0009: separate platform release from the consumer pipeline
 - ADR-0012: in-run verification and immutable digest promotion
+- ADR-0013: independent consumer verification workflow and trust policy

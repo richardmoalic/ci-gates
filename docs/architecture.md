@@ -107,6 +107,15 @@ verified digest. Re-promoting the same digest is idempotent. The job has only
 `contents: read` and `packages: write`; it runs no consumer tasks, receives no
 `id-token`, and never rebuilds.
 
+`consumer-verify.yml` is the independent consumer trust path. Consumers call it
+after publication or later from a manual/scheduled workflow with the expected
+source repository, ref, commit, event, builder commit, and image digest. It
+reuses `verify.sh` in consumer mode, pins the same certificate identity and
+issuer, validates the same SLSA statement, optionally checks that a release tag
+resolves to the digest, and writes a `consumer-verify-results` artifact. The job
+has only `contents: read` and `packages: read`; it receives no `id-token`, does
+not write to the registry, and runs no consumer tasks.
+
 ## 3. Repository shape
 
 ```text
@@ -120,6 +129,7 @@ verified digest. Re-promoting the same digest is idempotent. The job has only
   attest.yml            # implemented: keyless signing + SLSA provenance stage
   verify.yml            # implemented: in-run signature/provenance smoke check
   publish.yml           # implemented: immutable digest promotion
+  consumer-verify.yml   # implemented: independent consumer verification
   ci.yml                # implemented: platform self-CI quality
   codeql.yml            # implemented: platform CodeQL
   self-test.yml         # planned: fixture E2E and negative gates
@@ -161,14 +171,15 @@ Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
 The current entry pipeline composes `quality`, `secret-scan`, `build`, `scan`,
-`attest`, `verify`, and `publish`; consumer independent verification remains a
-later increment. `ci:build` and `ci:test` always execute. The optional `image`
-job is a separate workflow and caller job, so only container consumers grant
-`packages: write`; it builds a self-contained Dockerfile without running
+`attest`, `verify`, and `publish`; independent verification is a separate
+consumer-called workflow. `ci:build` and `ci:test` always execute. The optional
+`image` job is a separate workflow and caller job, so only container consumers
+grant `packages: write`; it builds a self-contained Dockerfile without running
 consumer tasks. The scan job stages its script outside the workspace and
 removes the platform checkout before scanning so `.ci-gates` cannot enter the
-SBOM or vulnerability report. Verification and publication stage their scripts
-outside the workspace as well; publication runs only on protected Git tags.
+SBOM or vulnerability report. Verification, consumer verification, and
+publication stage their scripts outside the workspace as well; publication runs
+only on protected Git tags.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -216,11 +227,10 @@ workflow outside the platform pipeline.
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
 | `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `publish` | Implemented |
-| Consumer verification workflow | Planned |
+| Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
-| Consumer verification guide | Planned |
 
 ## Related ADRs
 
@@ -233,3 +243,4 @@ workflow outside the platform pipeline.
 - ADR-0010: vulnerability gate and OpenVEX policy
 - ADR-0011: keyless attestation and SLSA provenance
 - ADR-0012: in-run verification and immutable digest promotion
+- ADR-0013: independent consumer verification workflow and trust policy

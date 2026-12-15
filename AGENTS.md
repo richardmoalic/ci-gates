@@ -44,6 +44,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0010 | Vulnerability gate and OpenVEX policy |
 | 0011 | Keyless attestation and SLSA provenance |
 | 0012 | In-run verification and immutable digest promotion |
+| 0013 | Independent consumer verification workflow and trust policy |
 
 ---
 
@@ -209,6 +210,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **pin-lint regex traps.** A `grep -v` allow-list can silently pass floating `@vN`; require a three-component tag or explicit allow-list.
 - **Never append to JSON.** Writing `tool --version` onto a `.json` run manifest corrupts it; build one JSON object.
 - **Secrets in `run:` lines.** Prefer `env:` + `--password-stdin` over interpolating `secrets.*`.
+- **`mise exec` env override.** Consumer `mise.toml` `[env]` is applied after the step environment; re-assert trust anchors after `mise exec` instead of relying on workflow `env:` alone.
 - **Gitleaks staged scans are not history scans.** `--staged` only covers the index; CI must scan full history or the PR commit range, and output must stay redacted.
 - **Shell permission splitting.** Reviewer allow-lists match per shell segment; `... | head` needs `head` allowed.
 - **act is not CI.** Local `act` success is not evidence of required-check or supply-chain behavior; keep CodeQL, attestation, publish, and platform self-release on GitHub.
@@ -231,6 +233,7 @@ Before modifying a subsystem, read its relevant documentation.
 | [`docs/delivery-and-acceptance.md`](docs/delivery-and-acceptance.md) | Milestones, Definition of Done, validation scenarios, NFRs. |
 | [`.agent/decisions/`](.agent/decisions/) | Authoritative ADRs (how and why). |
 | [`docs/security.md`](docs/security.md) | Detailed security requirements and trust model. |
+| [`docs/consumer-verification.md`](docs/consumer-verification.md) | Independent consumer verification workflow, trust policy, and limitations. |
 | [`docs/testing.md`](docs/testing.md) | Detailed testing strategy and fixtures. |
 | [`docs/local-workflow-testing.md`](docs/local-workflow-testing.md) | Local `act` dry-run and workflow testing limits. |
 | [`docs/technical-traps.md`](docs/technical-traps.md) | Detailed known traps and debugging notes. |
