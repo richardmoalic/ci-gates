@@ -294,4 +294,33 @@ gate verdicts; never weaken a gate to work around a trap.
   resolve back to the verified digest. Consumers must protect release tags and
   never move a published tag.
 
-Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012.
+## 31. Consumer verification trusts caller defaults for historical releases
+
+- **Symptom:** a scheduled or manual audit verifies an old release against the
+  current repository ref/commit instead of the release's source, or trusts an
+  unreviewed ci-gates builder commit.
+- **Cause:** `consumer-verify.yml` defaults the expected source repository, ref,
+  commit, and event to the caller context, and the builder commit to the
+  verification workflow's own commit. Those defaults are only correct when
+  verifying the artifact built from the current caller run.
+- **Fix:** for historical verification, pass the source repository/ref/commit/
+  event and the exact ci-gates builder commit recorded in the release
+  provenance. Always pass the immutable image digest; use `image_tag` only as an
+  additional tag-to-digest check. Never verify `latest` or infer the digest from
+  a mutable tag.
+
+## 32. `mise exec` reapplies consumer environment over workflow env
+
+- **Symptom:** a workflow sets `IMAGE_REF`, `GITHUB_*`, or another trust anchor
+  in `env:`, but the script observes a different value from the consumer's
+  `mise.toml`.
+- **Cause:** `mise exec` applies `[env]` from the consumer configuration after
+  the step environment, so a consumer-provided value can override the workflow's
+  value.
+- **Fix:** do not rely on step `env:` alone for verification or promotion
+  anchors. Re-assert trusted values after `mise exec` (for example
+  `./bin/mise exec -- env IMAGE_REF="$IMAGE_REF" ... bash script.sh`) or pass
+  them as script arguments. Scrub configuration keys the script must own.
+
+Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
+0013.

@@ -91,8 +91,14 @@ when it should.
   with the token on stdin, removes the token/actor before cosign runs, and scrubs
   `COSIGN_*`/`SIGSTORE_*`/`TUF_*`/`CRANE_*` environment configuration; writes a
   sanitized report, summary, and outputs; and fails actionably on login,
-  signature, attestation, or missing-tool errors. Tests use fake cosign and crane
-  binaries and do not contact Sigstore, Rekor, GHCR, or OIDC.
+  signature, attestation, or missing-tool errors. Consumer mode accepts explicit
+  expected source repository/ref/commit/event and builder commit, derives the
+  GHCR owner from the expected source repository, resolves an optional release
+  tag with `crane digest` and requires it to match the pinned digest, rejects
+  `latest`, `sha-*`, invalid tags, malformed events, unsupported modes, and
+  resolution failures, and writes the `consumer-verify-results` report. Tests
+  use fake cosign and crane binaries and do not contact Sigstore, Rekor, GHCR, or
+  OIDC.
 - `publish`: promotes only a validated GHCR digest on a protected Git tag; rejects
   unprotected refs, branch refs, a target tag that differs from the checked-out
   tag, `latest`, `sha-*`, invalid OCI tags, missing/mismatched image inputs, and
@@ -137,9 +143,12 @@ permissions. The verify stage is read-only (`contents: read`, `packages: read`),
 stages its script outside the workspace, and runs only after a successful
 attestation. The publish stage is called only on protected Git tags after
 verification; it has only `contents: read` and `packages: write`, re-runs
-verification before promoting, and refuses to overwrite a release tag. Static
-validation confirms the permission split, skip conditions, and output wiring but
-cannot prove GHCR accepts signatures, GitHub issues an OIDC token, or a tag is
+verification before promoting, and refuses to overwrite a release tag. The
+consumer verification workflow is read-only (`contents: read`,
+`packages: read`), requires an image digest, and accepts the expected source and
+builder claims; it is not called by the entry pipeline. Static validation
+confirms the permission split, skip conditions, and output wiring but cannot
+prove GHCR accepts signatures, GitHub issues an OIDC token, or a tag is
 promoted; fixture consumers and same-repository protected-tag runs must cover
 those end to end. Fork PRs cannot receive `security-events: write` or push
 images, so SARIF stays in the run artifact and attestation/promotion are skipped
@@ -194,8 +203,8 @@ the finding and appears in the summary; non-matching statements must not.
 
 `act` gives optional local feedback on the self-CI workflow; it is not a test
 gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
-`./bin/mise run ci:local` for a Docker run. CodeQL, attestation, publish, and
-platform self-release remain GitHub-only. See
+`./bin/mise run ci:local` for a Docker run. CodeQL, attestation, publish,
+consumer verification, and platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012, 0013.

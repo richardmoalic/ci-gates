@@ -11,7 +11,7 @@ Security rests on two distinct trust levels. They must never be conflated.
 | Level | Who verifies | What it proves | Strength |
 |---|---|---|---|
 | In-run smoke verification (`verify` stage) | The pipeline itself | A signature/attestation was just produced and is readable | Smoke test only |
-| Independent consumer verification (`verify.yml`) | The consuming repository, with its own trust policy | The artifact came from the expected identity/workflow and matches its digest | Real trust path |
+| Independent consumer verification (`consumer-verify.yml`) | The consuming repository, with its own trust policy | The artifact came from the expected identity/workflow and matches its digest | Real trust path |
 
 The in-run `verify` stage catches broken signing configuration early. It is not
 evidence that an artifact is trustworthy; only independent verification with a
@@ -147,11 +147,19 @@ statements are recorded in the job summary so they are auditable.
   expected source/builder claims. The provenance `builder.id` is a claim, not
   cryptographic proof of the signer; verify the certificate identity and the
   registry digest together.
+- The independent `consumer-verify.yml` workflow requires an image digest,
+  optionally checks that a release tag resolves to it, pins the source
+  repository/ref/commit/event and the exact ci-gates builder commit, and rejects
+  `latest`, `sha-*`, or a tag at a different digest. It installs tools from the
+  pinned ci-gates manifest and lockfile rather than the consumer toolchain, and
+  reuses the smoke-check cryptographic logic in consumer mode. The job has only
+  `contents: read` and `packages: read`, receives no `id-token`, writes nothing
+  to the registry, and runs no consumer tasks.
 
 ## 4. Verification and response
 
-- Consumers verify independently through `verify.yml` and their own trust
-  policy (expected identity, workflow, and digest).
+- Consumers verify independently through `consumer-verify.yml` and their own
+  trust policy (expected identity, workflow, source, builder, and digest).
 - On a failed gate: do not merge, do not release, and do not weaken the gate.
 - Rollback = revert the consumer pin to a prior immutable tag; rehearse it.
 
@@ -165,8 +173,8 @@ statements are recorded in the job summary so they are auditable.
 | FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |
 | FR PL-7, PL-8 (signing, attestation, verify) | `attest` + `verify` stages |
 | FR PL-7 (keyless identity/provenance) | `attest` stage + ADR-0011 |
-| FR PL-8 (independent verification) | Consumer `verify.yml` + trust policy (planned) |
+| FR PL-8 (independent verification) | Consumer `consumer-verify.yml` + trust policy |
 | FR PL-9 (digest promotion) | `publish` stage + ADR-0012 |
 | FR PL-10 (platform release) | Platform self-release workflow (not the consumer pipeline) |
 
-Related ADRs: 0005, 0006, 0007, 0009, 0011, 0012.
+Related ADRs: 0005, 0006, 0007, 0009, 0011, 0012, 0013.

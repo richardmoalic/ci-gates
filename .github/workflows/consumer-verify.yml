@@ -1,0 +1,192 @@
+name: consumer-verify
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: GHCR image reference without a tag or digest
+        required: true
+        type: string
+      image_digest:
+        description: Immutable sha256 digest to verify
+        required: true
+        type: string
+      image_tag:
+        description: Optional release tag that must resolve to image_digest
+        required: false
+        type: string
+        default: ""
+      source_repository:
+        description: Expected source repository; defaults to the calling repository
+        required: false
+        type: string
+        default: ""
+      source_ref:
+        description: Expected source branch or tag ref; defaults to the caller ref
+        required: false
+        type: string
+        default: ""
+      source_digest:
+        description: Expected source commit; defaults to the caller SHA
+        required: false
+        type: string
+        default: ""
+      source_event:
+        description: Expected certificate workflow trigger; defaults to the caller event
+        required: false
+        type: string
+        default: ""
+      builder_sha:
+        description: Expected ci-gates commit that produced the attestation; defaults to this workflow's commit
+        required: false
+        type: string
+        default: ""
+    outputs:
+      verified:
+        description: Whether the signature and provenance were verified
+        value: ${{ jobs.verify.outputs.verified }}
+      mode:
+        description: Verification mode
+        value: ${{ jobs.verify.outputs.mode }}
+      image_ref:
+        description: Verified GHCR image reference without a tag
+        value: ${{ jobs.verify.outputs.image_ref }}
+      image_digest:
+        description: Verified sha256 digest
+        value: ${{ jobs.verify.outputs.image_digest }}
+      image_tag:
+        description: Release tag checked against the verified digest
+        value: ${{ jobs.verify.outputs.image_tag }}
+      verified_digest:
+        description: Full image reference including the verified digest
+        value: ${{ jobs.verify.outputs.verified_digest }}
+      source_repository:
+        description: Source repository recorded in the verified provenance
+        value: ${{ jobs.verify.outputs.source_repository }}
+      source_ref:
+        description: Source ref recorded in the verified provenance
+        value: ${{ jobs.verify.outputs.source_ref }}
+      source_digest:
+        description: Source commit recorded in the verified provenance
+        value: ${{ jobs.verify.outputs.source_digest }}
+      source_event:
+        description: Certificate workflow trigger pinned during verification
+        value: ${{ jobs.verify.outputs.source_event }}
+      builder_id:
+        description: Pinned SLSA builder identity
+        value: ${{ jobs.verify.outputs.builder_id }}
+      builder_sha:
+        description: Pinned ci-gates builder commit
+        value: ${{ jobs.verify.outputs.builder_sha }}
+      certificate_identity:
+        description: Pinned Fulcio certificate identity pattern
+        value: ${{ jobs.verify.outputs.certificate_identity }}
+      oidc_issuer:
+        description: Pinned OIDC issuer
+        value: ${{ jobs.verify.outputs.oidc_issuer }}
+      verification_artifact:
+        description: Artifact name containing the verification report and summary
+        value: ${{ jobs.verify.outputs.verification_artifact }}
+permissions: {}
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      verified: ${{ steps.verify.outputs.has_verification }}
+      mode: ${{ steps.verify.outputs.mode }}
+      image_ref: ${{ steps.verify.outputs.image_ref }}
+      image_digest: ${{ steps.verify.outputs.image_digest }}
+      image_tag: ${{ steps.verify.outputs.image_tag }}
+      verified_digest: ${{ steps.verify.outputs.verified_digest }}
+      source_repository: ${{ steps.verify.outputs.source_repository }}
+      source_ref: ${{ steps.verify.outputs.source_ref }}
+      source_digest: ${{ steps.verify.outputs.source_digest }}
+      source_event: ${{ steps.verify.outputs.source_event }}
+      builder_id: ${{ steps.verify.outputs.builder_id }}
+      builder_sha: ${{ steps.verify.outputs.builder_sha }}
+      certificate_identity: ${{ steps.verify.outputs.certificate_identity }}
+      oidc_issuer: ${{ steps.verify.outputs.oidc_issuer }}
+      verification_artifact: ${{ steps.verify.outputs.verification_artifact }}
+    steps:
+      - name: Checkout ci-gates toolchain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-gates
+          persist-credentials: false
+      - name: Install locked ci-gates tools
+        run: |
+          set -euo pipefail
+
+          (cd .ci-gates && ./bin/mise install --locked)
+      - name: Stage verify script
+        run: |
+          set -euo pipefail
+
+          cp .ci-gates/scripts/verify.sh "$RUNNER_TEMP/verify.sh"
+          chmod +x "$RUNNER_TEMP/verify.sh"
+      - name: Verify released digest
+        id: verify
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          VERIFY_IMAGE_TAG: ${{ inputs.image_tag }}
+          VERIFY_MODE: consumer
+          VERIFY_SOURCE_REPOSITORY: ${{ inputs.source_repository != '' && inputs.source_repository || github.repository }}
+          VERIFY_SOURCE_REF: ${{ inputs.source_ref != '' && inputs.source_ref || github.ref }}
+          VERIFY_SOURCE_SHA: ${{ inputs.source_digest != '' && inputs.source_digest || github.sha }}
+          VERIFY_SOURCE_EVENT: ${{ inputs.source_event != '' && inputs.source_event || github.event_name }}
+          VERIFY_BUILDER_SHA: ${{ inputs.builder_sha != '' && inputs.builder_sha || job.workflow_sha }}
+          CI_GATES_REPOSITORY: ${{ job.workflow_repository }}
+          VERIFY_OUTPUT_DIR: ${{ runner.temp }}/consumer-verify-output
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+
+          # Use the pinned ci-gates toolchain, not the caller's tools. Re-assert
+          # the trusted invocation values after mise has loaded.
+          (cd .ci-gates && ./bin/mise exec -- env \
+            IMAGE_REF="$IMAGE_REF" \
+            IMAGE_DIGEST="$IMAGE_DIGEST" \
+            VERIFY_IMAGE_TAG="$VERIFY_IMAGE_TAG" \
+            VERIFY_MODE="consumer" \
+            VERIFY_SOURCE_REPOSITORY="$VERIFY_SOURCE_REPOSITORY" \
+            VERIFY_SOURCE_REF="$VERIFY_SOURCE_REF" \
+            VERIFY_SOURCE_SHA="$VERIFY_SOURCE_SHA" \
+            VERIFY_SOURCE_EVENT="$VERIFY_SOURCE_EVENT" \
+            VERIFY_BUILDER_SHA="$VERIFY_BUILDER_SHA" \
+            CI_GATES_REPOSITORY="$CI_GATES_REPOSITORY" \
+            VERIFY_OUTPUT_DIR="$VERIFY_OUTPUT_DIR" \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            GITHUB_REPOSITORY_OWNER="$GITHUB_REPOSITORY_OWNER" \
+            GITHUB_REF="$GITHUB_REF" \
+            GITHUB_SHA="$GITHUB_SHA" \
+            GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
+            GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            RUNNER_TEMP="$RUNNER_TEMP" \
+            bash "$RUNNER_TEMP/verify.sh")
+      - name: Upload verification artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: consumer-verify-results
+          path: ${{ runner.temp }}/consumer-verify-output
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Append verification summary
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+
+          summary="$RUNNER_TEMP/consumer-verify-output/summary.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+          fi

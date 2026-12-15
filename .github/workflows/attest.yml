@@ -28,6 +28,9 @@ on:
       builder_id:
         description: SLSA builder identity recorded in provenance
         value: ${{ jobs.attest.outputs.builder_id }}
+      builder_sha:
+        description: ci-gates commit recorded as the provenance builder
+        value: ${{ jobs.attest.outputs.builder_sha }}
       provenance_file:
         description: Provenance filename inside the attest artifact
         value: ${{ jobs.attest.outputs.provenance_file }}
@@ -60,6 +63,7 @@ jobs:
       image_digest: ${{ steps.attest.outputs.image_digest }}
       signed_digest: ${{ steps.attest.outputs.signed_digest }}
       builder_id: ${{ steps.attest.outputs.builder_id }}
+      builder_sha: ${{ steps.attest.outputs.builder_sha }}
       provenance_file: ${{ steps.attest.outputs.provenance_file }}
       source_ref: ${{ steps.attest.outputs.source_ref }}
       source_digest: ${{ steps.attest.outputs.source_digest }}
