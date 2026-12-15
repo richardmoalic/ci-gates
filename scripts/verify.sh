@@ -67,6 +67,8 @@ if [[ -n "$image_tag" ]]; then
 		fail "VERIFY_IMAGE_TAG is not a valid OCI tag: $image_tag"
 	[[ "${image_tag,,}" != "latest" ]] ||
 		fail "VERIFY_IMAGE_TAG must not be latest; verify an immutable release tag and digest."
+	[[ "${image_tag,,}" != sha-* ]] ||
+		fail "VERIFY_IMAGE_TAG must not be a sha-* build tag; verify a release tag and digest."
 fi
 digest_hex="${image_digest#sha256:}"
 
@@ -88,7 +90,8 @@ source_digest="${VERIFY_SOURCE_SHA:-${GITHUB_SHA:-}}"
 [[ "$source_digest" =~ ^[0-9a-f]{40}$ ]] ||
 	fail "GITHUB_SHA or VERIFY_SOURCE_SHA must be a 40-character lowercase git SHA: $source_digest"
 source_event="${VERIFY_SOURCE_EVENT:-${GITHUB_EVENT_NAME:-}}"
-[[ -n "$source_event" ]] || fail "GITHUB_EVENT_NAME or VERIFY_SOURCE_EVENT is required."
+[[ "$source_event" =~ ^[A-Za-z0-9_]+$ ]] ||
+	fail "GITHUB_EVENT_NAME or VERIFY_SOURCE_EVENT must be a GitHub event name: $source_event"
 
 platform_repository="${CI_GATES_REPOSITORY:-}"
 [[ "$platform_repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
@@ -280,6 +283,7 @@ write_report() {
 			image_ref: $image_ref,
 			image_digest: $image_digest,
 			image_tag: $image_tag,
+			source_event: $source_event,
 			signature: {
 				verified: true,
 				certificate_identity: $identity,
@@ -294,8 +298,7 @@ write_report() {
 				source_uri: $source_uri,
 				source_repository: $source_repository,
 				source_ref: $source_ref,
-				source_digest: $source_digest,
-				source_event: $source_event
+				source_digest: $source_digest
 			}
 		}' >"$report_file" ||
 		fail "Could not write the verification report."

@@ -490,6 +490,7 @@ make_minimal_tool_path() {
 	jq -e '.image_tag == "v1.2.3"' "$report" >/dev/null
 	jq -e --arg repository "exampleorg/repo" '.provenance.source_repository == $repository' "$report" >/dev/null
 	jq -e --arg sha "$VERIFY_BUILDER_SHA" '.provenance.builder_sha == $sha' "$report" >/dev/null
+	jq -e '.source_event == "push"' "$report" >/dev/null
 	[[ "$(cat "$VERIFY_OUTPUT_DIR/summary.md")" == *'### Independent consumer verification'* ]]
 	[[ "$(cat "$VERIFY_OUTPUT_DIR/summary.md")" == *'independent verification against the consumer-pinned'* ]]
 }
@@ -525,6 +526,63 @@ make_minimal_tool_path() {
 
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"VERIFY_IMAGE_TAG must not be latest"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "consumer mode rejects a sha-* build tag" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_IMAGE_TAG="sha-abc1234"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"VERIFY_IMAGE_TAG must not be a sha-* build tag"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "rejects a malformed source event" {
+	export VERIFY_SOURCE_EVENT="push;rm"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"must be a GitHub event name"* ]]
+	[ ! -s "$COSIGN_ARGS_FILE" ]
+}
+
+@test "consumer mode derives the image owner from the explicit source repository" {
+	export IMAGE_REF="ghcr.io/otherowner/my-app"
+	export VERIFY_MODE="consumer"
+	export VERIFY_SOURCE_REPOSITORY="otherowner/repo"
+	export VERIFY_SOURCE_REF="refs/tags/v1.2.3"
+	export VERIFY_SOURCE_SHA="$(printf 'd%.0s' {1..40})"
+	export VERIFY_SOURCE_EVENT="push"
+	export VERIFY_BUILDER_SHA="$(printf 'e%.0s' {1..40})"
+
+	write_attestation_fixture \
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+		"https://github.com/richardmoalic/ci-gates/.github/workflows/attest.yml@$VERIFY_BUILDER_SHA" \
+		"https://github.com/richardmoalic/ci-gates/build/v1" \
+		"git+https://github.com/otherowner/repo@refs/tags/v1.2.3" \
+		"$VERIFY_SOURCE_SHA" \
+		"ghcr.io/otherowner/my-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 0 ]
+	grep -qx 'image_ref=ghcr.io/otherowner/my-app' "$GITHUB_OUTPUT"
+	grep -qx 'source_repository=otherowner/repo' "$GITHUB_OUTPUT"
+	grep -Fq -- "verify --certificate-identity-regexp $(expected_identity_regexp) --certificate-github-workflow-repository otherowner/repo" "$COSIGN_ARGS_FILE"
+}
+
+@test "rejects an image outside the explicit source repository owner" {
+	export VERIFY_MODE="consumer"
+	export VERIFY_SOURCE_REPOSITORY="otherowner/repo"
+
+	run bash "$REPO_ROOT/scripts/verify.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"under ghcr.io/otherowner"* ]]
 	[ ! -s "$COSIGN_ARGS_FILE" ]
 }
 

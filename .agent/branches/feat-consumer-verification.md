@@ -30,11 +30,14 @@ Complete the M3 consumer trust path:
 
 - Act self-CI quality run passed before this branch; consumer verification needs
   GitHub Sigstore/GHCR services and is not an act target.
-- `./bin/mise run test:scripts`: 163/163 tests passed.
+- `./bin/mise run test:scripts`: 167/167 tests passed.
 - `actionlint`, `yamlfmt -lint`, `typos`, `shellcheck`, `shfmt -d`: passed.
 - `pin-lint`, `remote-exec-lint`, `mise lock --check`, `run-manifest`,
   `secret-scan`: passed.
 - `git diff --check`: passed.
+- Review follow-up: consumer workflow uses the pinned ci-gates toolchain, adds
+  mode output, rejects `sha-*`, validates event names, and tests explicit
+  source-owner derivation.
 
 ## History snapshot
 

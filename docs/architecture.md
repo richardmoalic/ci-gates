@@ -110,11 +110,13 @@ verified digest. Re-promoting the same digest is idempotent. The job has only
 `consumer-verify.yml` is the independent consumer trust path. Consumers call it
 after publication or later from a manual/scheduled workflow with the expected
 source repository, ref, commit, event, builder commit, and image digest. It
-reuses `verify.sh` in consumer mode, pins the same certificate identity and
-issuer, validates the same SLSA statement, optionally checks that a release tag
-resolves to the digest, and writes a `consumer-verify-results` artifact. The job
-has only `contents: read` and `packages: read`; it receives no `id-token`, does
-not write to the registry, and runs no consumer tasks.
+checks out the pinned ci-gates repository, installs tools from its committed
+manifest and lockfile, reuses `verify.sh` in consumer mode, pins the same
+certificate identity and issuer, validates the same SLSA statement, optionally
+checks that a release tag resolves to the digest, and writes a
+`consumer-verify-results` artifact. The job has only `contents: read` and
+`packages: read`; it receives no `id-token`, does not write to the registry,
+and runs no consumer tasks.
 
 ## 3. Repository shape
 

@@ -92,11 +92,13 @@ when it should.
   `COSIGN_*`/`SIGSTORE_*`/`TUF_*`/`CRANE_*` environment configuration; writes a
   sanitized report, summary, and outputs; and fails actionably on login,
   signature, attestation, or missing-tool errors. Consumer mode accepts explicit
-  expected source repository/ref/commit/event and builder commit, resolves an
-  optional release tag with `crane digest` and requires it to match the pinned
-  digest, rejects `latest`, invalid tags, unsupported modes, and resolution
-  failures, and writes the `consumer-verify-results` report. Tests use fake
-  cosign and crane binaries and do not contact Sigstore, Rekor, GHCR, or OIDC.
+  expected source repository/ref/commit/event and builder commit, derives the
+  GHCR owner from the expected source repository, resolves an optional release
+  tag with `crane digest` and requires it to match the pinned digest, rejects
+  `latest`, `sha-*`, invalid tags, malformed events, unsupported modes, and
+  resolution failures, and writes the `consumer-verify-results` report. Tests
+  use fake cosign and crane binaries and do not contact Sigstore, Rekor, GHCR, or
+  OIDC.
 - `publish`: promotes only a validated GHCR digest on a protected Git tag; rejects
   unprotected refs, branch refs, a target tag that differs from the checked-out
   tag, `latest`, `sha-*`, invalid OCI tags, missing/mismatched image inputs, and

@@ -44,6 +44,9 @@ on:
       verified:
         description: Whether the signature and provenance were verified
         value: ${{ jobs.verify.outputs.verified }}
+      mode:
+        description: Verification mode
+        value: ${{ jobs.verify.outputs.mode }}
       image_ref:
         description: Verified GHCR image reference without a tag
         value: ${{ jobs.verify.outputs.image_ref }}
@@ -94,6 +97,7 @@ jobs:
       packages: read
     outputs:
       verified: ${{ steps.verify.outputs.has_verification }}
+      mode: ${{ steps.verify.outputs.mode }}
       image_ref: ${{ steps.verify.outputs.image_ref }}
       image_digest: ${{ steps.verify.outputs.image_digest }}
       image_tag: ${{ steps.verify.outputs.image_tag }}
@@ -108,26 +112,24 @@ jobs:
       oidc_issuer: ${{ steps.verify.outputs.oidc_issuer }}
       verification_artifact: ${{ steps.verify.outputs.verification_artifact }}
     steps:
-      - name: Checkout consumer
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Checkout ci-gates
+      - name: Checkout ci-gates toolchain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .ci-gates
           persist-credentials: false
-      - name: Install locked tools
-        run: ./bin/mise install --locked
+      - name: Install locked ci-gates tools
+        run: |
+          set -euo pipefail
+
+          (cd .ci-gates && ./bin/mise install --locked)
       - name: Stage verify script
         run: |
           set -euo pipefail
 
           cp .ci-gates/scripts/verify.sh "$RUNNER_TEMP/verify.sh"
           chmod +x "$RUNNER_TEMP/verify.sh"
-          rm -rf .ci-gates
       - name: Verify released digest
         id: verify
         env:
@@ -147,9 +149,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          # `mise exec` applies consumer `[env]` after the step environment.
-          # Re-assert the trusted invocation values after mise has loaded.
-          ./bin/mise exec -- env \
+          # Use the pinned ci-gates toolchain, not the caller's tools. Re-assert
+          # the trusted invocation values after mise has loaded.
+          (cd .ci-gates && ./bin/mise exec -- env \
             IMAGE_REF="$IMAGE_REF" \
             IMAGE_DIGEST="$IMAGE_DIGEST" \
             VERIFY_IMAGE_TAG="$VERIFY_IMAGE_TAG" \
@@ -169,7 +171,7 @@ jobs:
             GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
             GITHUB_OUTPUT="$GITHUB_OUTPUT" \
             RUNNER_TEMP="$RUNNER_TEMP" \
-            bash "$RUNNER_TEMP/verify.sh"
+            bash "$RUNNER_TEMP/verify.sh")
       - name: Upload verification artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

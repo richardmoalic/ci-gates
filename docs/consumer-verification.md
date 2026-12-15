@@ -93,52 +93,80 @@ jobs:
 ```
 
 The published outputs come from the protected-tag `publish` stage. If `publish`
-skipped, the verification job does not run.
+skipped, the verification job does not run. Deploy the `verified_digest` output
+(`image_ref@sha256:...`), not the mutable tag; the tag check is a point-in-time
+guard, not a deployment reference.
 
 ## 4. Historical verification
 
 Record the source and builder identity when a release is published. The pipeline
 outputs `builder_sha` and `builder_id`; the attestation artifact also contains
-the provenance. To verify later, pin those values and the published digest:
+the provenance. For a later audit, keep those values in a committed release
+record and read the record in the workflow. Do not accept the expected digest,
+source commit, or builder commit from `workflow_dispatch` inputs: anyone with
+dispatch rights can pass self-consistent values and obtain a green artifact for
+an image that is not the recorded release.
+
+Example committed record, `.github/releases/v1.2.3.json`:
+
+```json
+{
+  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "builder_sha": "cccccccccccccccccccccccccccccccccccccccc"
+}
+```
 
 ```yaml
 name: verify-release
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Release tag to verify
-        required: true
-      digest:
-        description: Published sha256 digest
-        required: true
-      source_sha:
-        description: Source commit recorded in provenance
-        required: true
-      builder_sha:
-        description: ci-gates builder commit recorded in provenance
+      release:
+        description: Committed release record name (for example v1.2.3)
         required: true
 permissions: {}
 jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.read.outputs.digest }}
+      source_digest: ${{ steps.read.outputs.source_digest }}
+      builder_sha: ${{ steps.read.outputs.builder_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          set -euo pipefail
+          release="${{ inputs.release }}"
+          [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          record=".github/releases/${release}.json"
+          test -f "$record"
+          jq -r '"digest=" + .image_digest, "source_digest=" + .source_digest, "builder_sha=" + .builder_sha' "$record" >>"$GITHUB_OUTPUT"
   verify:
+    needs: policy
     permissions:
       contents: read
       packages: read
     uses: richardmoalic/ci-gates/.github/workflows/consumer-verify.yml@v1
     with:
       image_ref: ghcr.io/my-org/my-app
-      image_digest: ${{ inputs.digest }}
-      image_tag: ${{ inputs.version }}
+      image_digest: ${{ needs.policy.outputs.digest }}
+      image_tag: ${{ inputs.release }}
       source_repository: my-org/my-app
-      source_ref: refs/tags/${{ inputs.version }}
-      source_digest: ${{ inputs.source_sha }}
+      source_ref: refs/tags/${{ inputs.release }}
+      source_digest: ${{ needs.policy.outputs.source_digest }}
       source_event: push
-      builder_sha: ${{ inputs.builder_sha }}
+      builder_sha: ${{ needs.policy.outputs.builder_sha }}
 ```
 
 `image_ref` and `source_repository` are literal examples; replace them with your
-repository and GHCR path. Do not infer the digest or builder commit from a
-mutable tag during an audit.
+repository and GHCR path. Commit the release record on a protected branch, and
+do not infer the digest or builder commit from a mutable tag during an audit.
 
 ## 5. Permissions and secret handling
 
@@ -162,11 +190,11 @@ For private GHCR packages, the consumer workflow token must be allowed to read
 packages. A fork pull request cannot receive elevated permissions; run
 verification on trusted refs or a schedule.
 
-The workflow installs tools through the calling repository's committed
-`bin/mise` and `mise.lock`. A third-party verifier should call it from a trusted
-verifier repository and set `source_repository`/`image_ref` to the producer's
-values. Do not run a third-party verification with the producer's toolchain if
-you do not trust that repository.
+The workflow checks out the pinned ci-gates repository at the called workflow
+commit and installs tools from its committed `mise.toml` and `mise.lock`. It
+does not use the consumer's `bin/mise`, lockfile, or tasks. A third-party
+verifier uses the same pinned ci-gates toolchain and sets
+`source_repository`/`image_ref` to the producer's values.
 
 ## 6. Outputs
 

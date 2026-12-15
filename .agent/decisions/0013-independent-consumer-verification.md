@@ -23,17 +23,22 @@ Add a reusable, read-only consumer verification workflow
 `scripts/verify.sh` in consumer mode.
 
 - Require `image_ref` and `image_digest`; accept an optional `image_tag` that
-  must resolve to the same digest. Reject `latest`, invalid OCI tags, and tags
-  that point at a different digest.
+  must resolve to the same digest. Reject `latest`, `sha-*`, invalid OCI tags,
+  and tags that point at a different digest.
 - Accept explicit expected source repository, ref, commit, and event, plus the
   expected ci-gates builder commit. Defaults use the caller repository/ref/SHA/
   event and the verification workflow's own commit so a release workflow can
-  verify immediately; historical verification must pass the pinned values.
+  verify immediately; historical verification must pass the pinned values from
+  a committed release record, not from dispatch inputs.
 - Pin the Fulcio certificate identity to the ci-gates `attest.yml` workflow path
   and the GitHub OIDC issuer. Pin the source repository/ref/commit/event through
   the certificate claims. After that cryptographic check, require the SLSA v0.2
   statement's subject digest, exact builder commit, build type, source URI and
   commit, and image parameter to match.
+- Check out the pinned ci-gates repository and install tools from its committed
+  manifest and lockfile. The workflow does not use the caller's `bin/mise`,
+  lockfile, or tasks, so a producer-controlled toolchain cannot make same-repo
+  verification tautological.
 - Grant only `contents: read` and `packages: read`. The job receives no
   `id-token`, no registry write permission, no consumer secrets, and runs no
   consumer tasks. It uploads a sanitized `consumer-verify-results` artifact.
@@ -63,7 +68,9 @@ as if it were the released artifact.
   after publication, on a schedule, or during an incident review.
 - Defaults are only valid when verifying the artifact built from the current
   caller ref and commit. Historical verification requires explicit source and
-  builder inputs.
+  builder values from a reviewed, committed release record.
+- The caller must grant `contents: read` for the ci-gates checkout. The workflow
+  does not need the consumer repository checked out.
 - Verification still cannot prove the build was hermetic or that every build
   input was attested. It proves the digest was signed by the expected workflow
   identity and that the signed provenance matches the pinned source and builder.

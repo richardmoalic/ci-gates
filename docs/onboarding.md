@@ -299,9 +299,10 @@ read access for the separate scan job.
 ## 7. Independent verification
 
 The in-run `verify` stage is a smoke check, not the consumer trust path. Call
-`.github/workflows/consumer-verify.yml@v1` after publication, or later from a
-manual/scheduled workflow, to verify the released digest against your pinned
-source, builder commit, and image digest. See
+`richardmoalic/ci-gates/.github/workflows/consumer-verify.yml@v1` after
+publication, or later from a manual/scheduled workflow, to verify the released
+digest against your pinned source, builder commit, and image digest. The
+workflow uses the pinned ci-gates toolchain, not your `bin/mise` or tasks. See
 [`docs/consumer-verification.md`](consumer-verification.md) for the trust-policy
 inputs, outputs, same-run and historical examples, and limitations. The calling
 job needs only `contents: read` and `packages: read`; verification does not use

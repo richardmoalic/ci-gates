@@ -150,10 +150,11 @@ statements are recorded in the job summary so they are auditable.
 - The independent `consumer-verify.yml` workflow requires an image digest,
   optionally checks that a release tag resolves to it, pins the source
   repository/ref/commit/event and the exact ci-gates builder commit, and rejects
-  `latest` or a tag at a different digest. It reuses the smoke-check
-  cryptographic logic in consumer mode. The job has only `contents: read` and
-  `packages: read`, receives no `id-token`, writes nothing to the registry, and
-  runs no consumer tasks.
+  `latest`, `sha-*`, or a tag at a different digest. It installs tools from the
+  pinned ci-gates manifest and lockfile rather than the consumer toolchain, and
+  reuses the smoke-check cryptographic logic in consumer mode. The job has only
+  `contents: read` and `packages: read`, receives no `id-token`, writes nothing
+  to the registry, and runs no consumer tasks.
 
 ## 4. Verification and response
 
