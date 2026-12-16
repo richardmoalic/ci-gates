@@ -363,5 +363,19 @@ gate verdicts; never weaken a gate to work around a trap.
   so it evaluates the real PR commits. `tests/scripts/commit-lint.bats` covers a
   merge commit at `HEAD` with a valid `HEAD_SHA` range.
 
+## 36. Reusable workflow caller permissions are a startup ceiling
+
+- **Symptom:** a non-container consumer granting only `actions: read`,
+  `contents: read`, and `security-events: write` gets a `startup_failure` with
+  no jobs, even though image/attest/publish would be skipped.
+- **Cause:** GitHub validates every nested reusable-workflow job permission
+  against the caller job's `permissions` block at startup; `if:` guards do not
+  relax the ceiling. Container stages request `packages: write/read` and
+  `id-token: write`, and the shared scan stage requests `packages: read`.
+- **Fix:** use `pipeline-noncontainer.yml` with `scan-noncontainer.yml` for
+  minimal-permission consumers, and keep `pipeline.yml` for container
+  consumers. Never grant unused registry or OIDC scopes to satisfy startup
+  validation. See ADR-0015 and `tests/scripts/workflow-permissions.bats`.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
-0013, 0014.
+0013, 0014, 0015.

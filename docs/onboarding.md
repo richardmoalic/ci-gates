@@ -1,8 +1,9 @@
 # Consumer Onboarding & Contract
 
-Status: **Draft for v1.0.0**. The task contract is accepted. The entry pipeline
-implements `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, and
-`publish`. The independent consumer verification workflow is implemented in
+Status: **Draft for v1.0.0**. The task contract is accepted. The entry
+pipelines implement `quality`, `secret-scan`, `build`, `scan`, `attest`,
+`verify`, and `publish` (`attest`, `verify`, and `publish` are container-only).
+The independent consumer verification workflow is implemented in
 [`docs/consumer-verification.md`](consumer-verification.md); live
 Sigstore/GHCR E2E remains release validation work.
 
@@ -13,7 +14,8 @@ is still public API: it is documented here and validated early by the platform.
 
 ```text
 my-service/
-  .github/workflows/ci.yml   # calls ci-gates pipeline.yml@v1
+  .github/workflows/ci.yml   # calls ci-gates pipeline-noncontainer.yml@v1 (non-container)
+                             # or pipeline.yml@v1 (container)
   mise.toml                  # includes the ci-gates baseline and ci:* tasks
   mise.lock                  # generated and committed
   bin/mise                   # same committed wrapper as ci-gates
@@ -83,7 +85,13 @@ The validation must never degrade to an opaque shell failure or a warning.
 
 ## 4. Workflow inputs and environment
 
-Consumer entry point:
+Consumers choose the reusable entry matching their permission profile
+(ADR-0015). GitHub validates reusable-workflow permissions at startup against
+the caller job's `permissions` block, even for skipped jobs, so a single entry
+cannot both require no registry/OIDC write scopes for non-container consumers
+and push/sign containers.
+
+Non-container entry point (`pipeline-noncontainer.yml`):
 
 ```yaml
 name: ci
@@ -98,30 +106,18 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    uses: richardmoalic/ci-gates/.github/workflows/pipeline.yml@v1
+    uses: richardmoalic/ci-gates/.github/workflows/pipeline-noncontainer.yml@v1
 ```
 
 `security-events: write` lets the scan stage upload SARIF to code scanning.
 `actions: read` is required for SARIF upload from private repositories. Fork
 pull requests cannot receive `security-events: write`; the scan gate still
 runs and SARIF remains in the `scan-results` artifact, but GitHub code scanning
-upload is skipped for those runs.
+upload is skipped for those runs. This entry runs only `quality`,
+`secret-scan`, `build`, and `scan`; it neither requests nor uses `packages`
+or `id-token` permissions.
 
-Non-container consumers set no image options. A single-container consumer adds
-`packages: write` and `id-token: write` to the calling job and the image input.
-`id-token: write` lets the attest stage obtain a short-lived GitHub OIDC token;
-signing only happens on protected branches/tags and after the scan gate passes.
-`github.ref_protected` is true only for refs covered by a repository ruleset or
-classic branch/tag protection. Protect the release branches and tags; without a
-protection rule, attestation skips even on `main` or a version tag.
-
-The pipeline builds, scans, attests, and smoke-verifies container images on
-protected branches and tags. Publication is limited to protected Git tags: when
-the caller workflow runs on `refs/tags/<tag>` (for example a tag push or a
-release event), the `publish` stage promotes the verified digest to that exact
-Git tag. Protect release tags and make the consumer workflow trigger on them;
-unprotected tags skip publication, and the publisher refuses to overwrite a tag
-pointing at a different digest.
+Container entry point (`pipeline.yml`):
 
 ```yaml
 on:
@@ -129,6 +125,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+permissions: {}
 jobs:
   ci:
     permissions:
@@ -142,60 +139,77 @@ jobs:
       image_name: my-app
 ```
 
+A single-container consumer grants `packages: write` and `id-token: write` to
+the calling job and supplies the image input. `id-token: write` lets the attest
+stage obtain a short-lived GitHub OIDC token; signing only happens on protected
+branches and tags after the scan gate passes. `github.ref_protected` is true
+only for refs covered by a repository ruleset or classic branch/tag protection.
+Protect the release branches and tags; without a protection rule, attestation
+skips even on `main` or a version tag.
+
+The container pipeline builds, scans, attests, and smoke-verifies images on
+protected branches and tags. Publication is limited to protected Git tags: when
+the caller workflow runs on `refs/tags/<tag>` (for example a tag push or a
+release event), the `publish` stage promotes the verified digest to that exact
+Git tag. Protect release tags and make the consumer workflow trigger on them;
+unprotected tags skip publication, and the publisher refuses to overwrite a tag
+pointing at a different digest.
+
 Add protected tag triggers (or invoke the pipeline from a protected release
 workflow) when the consumer wants `publish` to run. A branch-only workflow
 still builds, scans, attests, and verifies but will not publish.
 
-Inputs:
+Inputs (both entries accept the shared inputs; only `pipeline.yml` accepts image
+inputs):
 
-| Input | Required | Default | Purpose |
-|---|---|---|---|
-| `lint_task` | no | `ci:lint` | Optional consumer lint task; skipped when absent |
-| `image_name` | no | empty | Image path under `ghcr.io/<owner>`; container build skipped when empty |
-| `dockerfile` | no | `Dockerfile` | Dockerfile path relative to the repository root |
-| `image_context` | no | `.` | Docker build context relative to the repository root |
-| `image_target` | no | empty | Optional Docker build target |
-| `image_platform` | no | `linux/amd64` | Single Docker build platform |
-| `scan_severity` | no | `high,critical` | Comma-separated blocking vulnerability severities |
-| `scan_ignore_unfixed` | no | `true` | Ignore findings without a fixed version |
-| `vex_file` | no | `.vex/vex.json` | Git-tracked OpenVEX file; missing default file means no exemptions |
-| `vex_max_age_days` | no | `365` | Maximum age of the VEX document timestamp |
+| Input | Entry | Required | Default | Purpose |
+|---|---|---|---|---|
+| `lint_task` | both | no | `ci:lint` | Optional consumer lint task; skipped when absent |
+| `image_name` | `pipeline.yml` | no | empty | Image path under `ghcr.io/<owner>`; container build skipped when empty |
+| `dockerfile` | `pipeline.yml` | no | `Dockerfile` | Dockerfile path relative to the repository root |
+| `image_context` | `pipeline.yml` | no | `.` | Docker build context relative to the repository root |
+| `image_target` | `pipeline.yml` | no | empty | Optional Docker build target |
+| `image_platform` | `pipeline.yml` | no | `linux/amd64` | Single Docker build platform |
+| `scan_severity` | both | no | `high,critical` | Comma-separated blocking vulnerability severities |
+| `scan_ignore_unfixed` | both | no | `true` | Ignore findings without a fixed version |
+| `vex_file` | both | no | `.vex/vex.json` | Git-tracked OpenVEX file; missing default file means no exemptions |
+| `vex_max_age_days` | both | no | `365` | Maximum age of the VEX document timestamp |
 
 Outputs:
 
-| Output | Purpose |
-|---|---|
-| `has_image` | `true` when a container image was built; empty when the image job is skipped |
-| `image_ref` | Pushed image reference without a tag |
-| `image_tag` | `sha-<short>` tag |
-| `image_digest` | Registry manifest digest to scan, attest, and promote |
-| `has_scan` | `true` when the scan stage produced results |
-| `scan_target` | Immutable image reference or repository-relative path scanned |
-| `scan_artifact` | Artifact name containing SBOMs, reports, and the summary |
-| `sbom_spdx` | SPDX SBOM filename inside the scan artifact |
-| `sbom_cyclonedx` | CycloneDX SBOM filename inside the scan artifact |
-| `trivy_report` | Trivy JSON filename inside the scan artifact |
-| `sarif` | SARIF filename inside the scan artifact; empty when unavailable |
-| `has_sarif` | `true` when SARIF was generated |
-| `has_attestation` | `true` when the image digest was signed and attested; empty when skipped |
-| `signed_digest` | Full image reference including the signed digest |
-| `builder_id` | SLSA builder identity recorded in provenance |
-| `builder_sha` | Exact ci-gates commit recorded as the provenance builder |
-| `provenance_file` | Provenance filename inside the attest artifact |
-| `attestation_artifact` | Artifact name containing provenance and summary |
-| `has_verification` | `true` when the signature and SLSA provenance were verified; empty when skipped |
-| `verified_digest` | Full image reference including the verified digest |
-| `certificate_identity` | Pinned Fulcio certificate identity pattern used for verification |
-| `oidc_issuer` | Pinned OIDC issuer used for verification |
-| `verification_artifact` | Artifact name containing the verification report and summary |
-| `published` | `true` when the verified digest was promoted to the release tag; empty when skipped |
-| `publish_mode` | `created` or `unchanged` when an existing tag already pointed at the digest |
-| `published_ref` | Full image reference including the immutable release tag |
-| `published_digest` | Digest resolved from the promoted release tag |
-| `published_tag` | Immutable release tag applied to the digest |
-| `publish_artifact` | Artifact name containing the publish report and summary |
+| Output | Entry | Purpose |
+|---|---|---|
+| `has_image` | `pipeline.yml` | `true` when a container image was built; empty when the image job is skipped |
+| `image_ref` | `pipeline.yml` | Pushed image reference without a tag |
+| `image_tag` | `pipeline.yml` | `sha-<short>` tag |
+| `image_digest` | `pipeline.yml` | Registry manifest digest to scan, attest, and promote |
+| `has_scan` | both | `true` when the scan stage produced results |
+| `scan_target` | both | Immutable image reference or repository-relative path scanned |
+| `scan_artifact` | both | Artifact name containing SBOMs, reports, and the summary |
+| `sbom_spdx` | both | SPDX SBOM filename inside the scan artifact |
+| `sbom_cyclonedx` | both | CycloneDX SBOM filename inside the scan artifact |
+| `trivy_report` | both | Trivy JSON filename inside the scan artifact |
+| `sarif` | both | SARIF filename inside the scan artifact; empty when unavailable |
+| `has_sarif` | both | `true` when SARIF was generated |
+| `has_attestation` | `pipeline.yml` | `true` when the image digest was signed and attested; empty when skipped |
+| `signed_digest` | `pipeline.yml` | Full image reference including the signed digest |
+| `builder_id` | `pipeline.yml` | SLSA builder identity recorded in provenance |
+| `builder_sha` | `pipeline.yml` | Exact ci-gates commit recorded as the provenance builder |
+| `provenance_file` | `pipeline.yml` | Provenance filename inside the attest artifact |
+| `attestation_artifact` | `pipeline.yml` | Artifact name containing provenance and summary |
+| `has_verification` | `pipeline.yml` | `true` when the signature and SLSA provenance were verified; empty when skipped |
+| `verified_digest` | `pipeline.yml` | Full image reference including the verified digest |
+| `certificate_identity` | `pipeline.yml` | Pinned Fulcio certificate identity pattern used for verification |
+| `oidc_issuer` | `pipeline.yml` | Pinned OIDC issuer used for verification |
+| `verification_artifact` | `pipeline.yml` | Artifact name containing the verification report and summary |
+| `published` | `pipeline.yml` | `true` when the verified digest was promoted to the release tag; empty when skipped |
+| `publish_mode` | `pipeline.yml` | `created` or `unchanged` when an existing tag already pointed at the digest |
+| `published_ref` | `pipeline.yml` | Full image reference including the immutable release tag |
+| `published_digest` | `pipeline.yml` | Digest resolved from the promoted release tag |
+| `published_tag` | `pipeline.yml` | Immutable release tag applied to the digest |
+| `publish_artifact` | `pipeline.yml` | Artifact name containing the publish report and summary |
 
-The pipeline currently:
+The entry pipelines currently:
 
 - `quality`: validates the required tasks, lockfile, action/image pins, remote
   execution, and commit messages; generates the tool manifest; and runs
@@ -211,8 +225,10 @@ The pipeline currently:
 - `scan`: generates SPDX and CycloneDX SBOMs, runs the blocking Trivy
   vulnerability gate, converts results to SARIF, and uploads `scan-results`
   artifacts. Container targets use `image_ref@image_digest`; non-container
-  targets use `ci:scan-target` or the repository root. The optional OSV advisory
-  scan is a secondary, non-blocking signal.
+  targets use `ci:scan-target` or the repository root. `pipeline-noncontainer.yml`
+  calls `scan-noncontainer.yml` without `packages: read`; `pipeline.yml` calls
+  `scan.yml` with `packages: read` for private GHCR image pulls. The optional OSV
+  advisory scan is a secondary, non-blocking signal.
 - `attest`: on protected branches/tags, after a successful container scan, signs
   `image_ref@image_digest` with keyless Sigstore and attaches SLSA v0.2
   provenance. It uploads an `attest-results` audit artifact and writes
@@ -284,11 +300,11 @@ statement that does not match the product does not suppress the finding.
 
 Keep VEX files and SBOM inputs free of secrets. The scan job receives no
 consumer secrets. It runs with `actions: read`, `contents: read`, and
-`security-events: write`, plus `packages: read` for container scans. For GHCR,
-it passes `github.token` through the environment and logs in with
-`--password-stdin`; the token never appears on a command line. Container
-consumers already grant `packages: write` to the calling job, which includes
-read access for the separate scan job.
+`security-events: write`; only the container `scan.yml` path adds
+`packages: read`. For GHCR, it passes `github.token` through the environment
+and logs in with `--password-stdin`; the token never appears on a command line.
+Container consumers already grant `packages: write` to the calling job, which
+includes read access for the separate scan job.
 
 ## 6. Container build constraints
 

@@ -1,0 +1,95 @@
+name: pipeline-noncontainer
+on:
+  workflow_call:
+    inputs:
+      lint_task:
+        description: Optional consumer lint task; skipped when the task is absent
+        required: false
+        type: string
+        default: ci:lint
+      scan_severity:
+        description: Comma-separated blocking vulnerability severities
+        required: false
+        type: string
+        default: high,critical
+      scan_ignore_unfixed:
+        description: Ignore vulnerabilities without a fixed version
+        required: false
+        type: boolean
+        default: true
+      vex_file:
+        description: Git-tracked OpenVEX file; a missing default file means no exemptions
+        required: false
+        type: string
+        default: .vex/vex.json
+      vex_max_age_days:
+        description: Maximum age of a VEX document timestamp before rejection
+        required: false
+        type: number
+        default: 365
+    outputs:
+      has_scan:
+        description: Whether the scan stage produced results
+        value: ${{ jobs.scan.outputs.has_scan }}
+      scan_target:
+        description: Repository-relative path scanned
+        value: ${{ jobs.scan.outputs.scan_target }}
+      scan_artifact:
+        description: Artifact name containing SBOMs, reports, and the summary
+        value: ${{ jobs.scan.outputs.scan_artifact }}
+      sbom_spdx:
+        description: SPDX SBOM filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.sbom_spdx }}
+      sbom_cyclonedx:
+        description: CycloneDX SBOM filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.sbom_cyclonedx }}
+      trivy_report:
+        description: Trivy JSON filename inside the scan artifact
+        value: ${{ jobs.scan.outputs.trivy_report }}
+      sarif:
+        description: SARIF filename inside the scan artifact, empty when unavailable
+        value: ${{ jobs.scan.outputs.sarif }}
+      has_sarif:
+        description: Whether a SARIF report was generated
+        value: ${{ jobs.scan.outputs.has_sarif }}
+permissions: {}
+concurrency:
+  group: ci-gates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  quality:
+    name: quality
+    permissions:
+      contents: read
+    uses: $/.github/workflows/quality.yml
+    with:
+      lint_task: ${{ inputs.lint_task }}
+  secret-scan:
+    name: secret-scan
+    needs: quality
+    permissions:
+      contents: read
+    uses: $/.github/workflows/secret-scan.yml
+  build:
+    name: build
+    needs: secret-scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/build.yml
+  scan:
+    name: scan
+    needs: build
+    # Non-container consumers grant only actions: read, contents: read, and
+    # security-events: write. This entry must not call stages that request
+    # packages: write/read or id-token: write, even behind `if:` guards,
+    # because GitHub validates reusable-workflow permissions at startup.
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/scan-noncontainer.yml
+    with:
+      scan_severity: ${{ inputs.scan_severity }}
+      scan_ignore_unfixed: ${{ inputs.scan_ignore_unfixed }}
+      vex_file: ${{ inputs.vex_file }}
+      vex_max_age_days: ${{ inputs.vex_max_age_days }}

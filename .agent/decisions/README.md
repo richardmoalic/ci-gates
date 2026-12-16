@@ -24,6 +24,7 @@ Each record uses: Title, Status (`Proposed` · `Accepted` · `Superseded` · `De
 | [0012](0012-in-run-verification-and-digest-promotion.md) | In-run verification and immutable digest promotion | Accepted |
 | [0013](0013-independent-consumer-verification.md) | Independent consumer verification workflow and trust policy | Accepted |
 | [0014](0014-fixture-consumers-and-self-test.md) | Fixture consumer repositories and self-test harness | Accepted |
+| [0015](0015-permission-profile-entry-workflows.md) | Permission-profile entry workflows for reusable calls | Accepted |
 
 ## Open product decisions
 

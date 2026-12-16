@@ -6,6 +6,11 @@
 > Amended by [ADR-0009](0009-platform-release-separation.md) (2026-12-11):
 > the shared consumer pipeline ends at `publish`; platform release is separate.
 
+> Amended by [ADR-0015](0015-permission-profile-entry-workflows.md)
+> (2026-12-16): the composed entry is split into `pipeline.yml` (container
+> permission profile) and `pipeline-noncontainer.yml` (minimal non-container
+> permission profile). Stage workflows remain independently callable.
+
 ## Context
 
 Consumers need one stable integration point, but individual stages must be reusable and testable in isolation. Duplicating pipeline logic per repo is the failure mode the platform exists to remove.
