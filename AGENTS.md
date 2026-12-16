@@ -20,7 +20,7 @@ The platform is versioned, self-testing product code. GitHub Actions is the exec
 
 ## Scope (read before proposing any feature)
 
-**In scope:** reusable entry workflow and modular stage workflows; `mise`-managed tool provisioning; version/pin governance and automated updates; pipeline stages and security gates; least-privilege hardening; the consumer task/env contract and onboarding.
+**In scope:** reusable permission-profile entry workflows and modular stage workflows; `mise`-managed tool provisioning; version/pin governance and automated updates; pipeline stages and security gates; least-privilege hardening; the consumer task/env contract and onboarding.
 
 **Out of scope** (see `docs/PRD.md` §4): replacing GitHub Actions; in-platform language-specific linters/build adapters/test runners; a custom web dashboard/portal; multi-cloud runner orchestration; fully air-gapped runners in v1.0.0; post-v1 enhancements (rollback automation, local dry-run CLI, flaky-test retry, license scan, FinOps, audit-log export).
 
@@ -46,6 +46,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0012 | In-run verification and immutable digest promotion |
 | 0013 | Independent consumer verification workflow and trust policy |
 | 0014 | Fixture consumer repositories and self-test harness |
+| 0015 | Permission-profile entry workflows for reusable calls |
 
 ---
 
@@ -72,8 +73,10 @@ Related ADRs: 0003, 0004.
 
 ```text
 consumer .github/workflows/ci.yml (thin, @v1)
-  -> pipeline.yml (entry; fixed stage order)
-     quality -> secret-scan -> build -> scan -> attest -> verify -> publish
+  -> pipeline.yml (container entry; fixed stage order)
+     quality -> secret-scan -> build -> image -> scan -> attest -> verify -> publish
+  -> pipeline-noncontainer.yml (minimal-permission non-container entry)
+     quality -> secret-scan -> build -> scan (scan-noncontainer.yml)
 ```
 
 - **quality:** commit hygiene, lint, pin-lint, lock-check, contract check.
@@ -218,6 +221,7 @@ Common pitfalls. Full list: [`docs/technical-traps.md`](docs/technical-traps.md)
 - **Release-please is not a pipeline stage.** Keep platform self-release separate; never impose release-please on consumers.
 - **Keyless signing needs protected refs and OIDC.** The attest job needs `id-token: write` and `packages: write`; never sign an unprotected ref or pass a consumer-supplied Sigstore token.
 - **Nested stage refs.** Use `$/` so stage workflows resolve to the entry workflow's commit; actionlint 1.7.12 needs narrow `job.workflow_*` ignores.
+- **Reusable-workflow permission ceiling.** Caller job permissions cap every nested callee at startup, even for skipped jobs; non-container entry workflows must not request `packages` or `id-token` (ADR-0015).
 - **Container image permissions.** Keep `packages: write` in the isolated image job; fork PRs cannot push, and Dockerfiles must be self-contained because the image job does not run consumer tasks.
 
 ---

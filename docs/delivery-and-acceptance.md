@@ -7,7 +7,7 @@ Supporting detail moved out of `docs/PRD.md`. The PRD states **what** and **why*
 | Milestone | Scope | Key Deliverables | Exit Criteria |
 |---|---|---|---|
 | M1 — Foundation & Tool Substrate | Scopes 2, 3, 6 | Repo structure, `bin/mise` wrapper, `mise/ci.toml` baseline, multi-arch `mise.lock`, `pin-lint` + lock-check gates, Renovate config, initial consumer onboarding/contract doc (`docs/onboarding.md`) | Self-linting green; locked tools install deterministically on `x64` and `arm64`. |
-| M2 — Modular Pipeline & Security Gates | Scopes 1, 4 | Entry `pipeline.yml`, modular stages (`quality`, `secret-scan`, `build`, `scan`), dual-format SBOM, VEX-aware blocking gate, generic container-optional build | Fixture app and container repos pass positive and negative gate tests. |
+| M2 — Modular Pipeline & Security Gates | Scopes 1, 4 | Entries `pipeline.yml` and `pipeline-noncontainer.yml`, modular stages (`quality`, `secret-scan`, `build`, `scan`), dual-format SBOM, VEX-aware blocking gate, generic build | Fixture app and container repos pass positive and negative gate tests. |
 | M3 — Attestation, Trust Boundary & Promotion | Scopes 4, 5 | `attest`, in-run smoke `verify`, immutable digest `publish`, consumer `consumer-verify.yml` + guide, IAM/timeout/concurrency hardening | Release promotion by digest and independent external verification succeed. |
 | M4 — Self-Test, Pilots & v1.0.0 Launch | All | Full self-test suite (app, single-image, multi-image, negatives), scope/onboarding docs, pilot onboarding, signed platform self-release `v1.0.0` + `@v1` with changelog | ≥ 2 pilot repos green at launch (≥ 5 adopted within 90 days); external maintainer onboards in ≤ 30 min; `v1.0.0` tagged. |
 
@@ -34,7 +34,7 @@ Supporting detail moved out of `docs/PRD.md`. The PRD states **what** and **why*
 | Unexempted HIGH/CRITICAL CVE | Negative | Security gate fails and uploads SARIF. |
 | Invalid or expired VEX statement for HIGH/CRITICAL CVE | Negative | Security gate fails; exemption rejected with an actionable error. |
 | HIGH/CRITICAL CVE covered by valid VEX statement | Positive | Security gate passes and surfaces the exemption in the job summary. |
-| Non-container app repo (`image_name` empty) | E2E | Build/test succeed; container/push/attest steps skip cleanly. |
+| Non-container app repo (`pipeline-noncontainer.yml`, minimal permissions) | E2E | Build/test/scan succeed; no image, attest, verify, or publish jobs run; no packages or id-token permissions required. |
 | Multi-image / matrix repository | E2E | Matrix builds, scans, attests, and outputs digests per target. |
 | Release from protected tag | E2E | `sha-<short>` digest promoted to the immutable semver version tag; consumers verify by digest; no rebuild. |
 | Consumer verification of a released digest with pinned source/builder | E2E | Signature and SLSA provenance verify; optional release tag resolves to the digest. |

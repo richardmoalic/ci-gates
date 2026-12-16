@@ -29,11 +29,21 @@ ADR-0009.
 
 ## 2. Pipeline stages
 
-The reusable consumer pipeline has seven stages in fixed order:
+The reusable container pipeline (`pipeline.yml`) composes eight stages in fixed
+order:
 
 ```text
-quality -> secret-scan -> build -> scan -> attest -> verify -> publish
+quality -> secret-scan -> build -> image -> scan -> attest -> verify -> publish
 ```
+
+The non-container entry (`pipeline-noncontainer.yml`) composes only
+`quality -> secret-scan -> build -> scan` and uses a minimal-permission scan
+stage (`scan-noncontainer.yml`). GitHub enforces caller job permissions as a
+compile-time ceiling across nested reusable workflows, even for skipped jobs
+(ADR-0015); splitting the entry by permission profile lets non-container
+consumers grant only `actions: read`, `contents: read`, and
+`security-events: write` without ever requesting `packages` or `id-token`
+write scopes.
 
 | Stage | Responsibility |
 |---|---|
@@ -51,20 +61,21 @@ signed semver tags and `@v1`; release-please is optional and platform-only
 (ADR-0009).
 
 The `build` stage runs `ci:build` and `ci:test` through `build.yml` in a
-least-privilege job. When `image_name` is set, the pipeline also calls
-`image.yml`; its isolated `packages: write` job builds the consumer Dockerfile,
-pushes `ghcr.io/<owner>/<image>:sha-<short>`, and outputs the registry digest.
-The image job does not run consumer tasks, so Dockerfiles must be self-contained
-(use a multi-stage build) and `pin-lint` enforces `@sha256` base-image pinning on
-tracked `Dockerfile*` files as well as pinned refs on `mise.toml` remote
-includes. Non-container consumers leave `image_name` empty and never grant
-`packages: write`. `pipeline.yml` scopes its concurrency key by `image_name`
+least-privilege job. The container entry (`pipeline.yml`) additionally calls
+`image.yml` when `image_name` is set; its isolated `packages: write` job builds
+the consumer Dockerfile, pushes `ghcr.io/<owner>/<image>:sha-<short>`, and
+outputs the registry digest. The image job does not run consumer tasks, so
+Dockerfiles must be self-contained (use a multi-stage build) and `pin-lint`
+enforces `@sha256` base-image pinning on tracked `Dockerfile*` files as well as
+pinned refs on `mise.toml` remote includes. Non-container consumers call
+`pipeline-noncontainer.yml` and never grant `packages: write` or
+`id-token: write`. `pipeline.yml` scopes its concurrency key by `image_name`
 and `image_target`, but stage artifacts (`scan-results`, `attest-results`,
 `verify-results`, `publish-results`) and scalar pipeline outputs remain
 single-target; multi-platform and multi-image support are later additions.
 
-The `scan` stage runs after the build and optional image jobs. It scans
-`image_ref@image_digest` for container consumers and a repository path for
+The `scan` stage runs after the build (and, for containers, the image job). It
+scans `image_ref@image_digest` for container consumers and a repository path for
 non-container consumers, generating SPDX and CycloneDX SBOMs with Syft, gating
 Trivy findings from the image digest or the generated CycloneDX SBOM under the
 configured severity and unfixed policy, validating an OpenVEX document,
@@ -73,10 +84,11 @@ temporary working directory with an explicit empty Syft config, `--config ""`
 and `--ignore-policy ""` for Trivy, and a scrubbed scanner environment, so
 consumer `.syft.yaml`/`.trivy.yaml`, `SYFT_*`/`TRIVY_*` env, and ignore files
 cannot alter the SBOM or gate. VEX remains the only exemption mechanism.
-The scan job needs `security-events: write` for SARIF and `packages: read` to
-pull private GHCR images; it logs in with the workflow token via stdin. Fork
-PRs keep SARIF in the run artifact because GitHub does not grant that permission
-to fork tokens.
+The container scan job needs `security-events: write` for SARIF and
+`packages: read` to pull private GHCR images; it logs in with the workflow token
+via stdin. The non-container `scan-noncontainer.yml` stage omits `packages: read`
+and never logs in to a registry. Fork PRs keep SARIF in the run artifact because
+GitHub does not grant that permission to fork tokens.
 The optional OSV advisory scan runs only after the blocking gate passes and
 cannot change the verdict.
 
@@ -126,12 +138,14 @@ and runs no consumer tasks.
 
 ```text
 .github/workflows/
-  pipeline.yml          # implemented: consumer entry point (quality -> secret-scan -> build -> scan -> attest -> verify -> publish)
+  pipeline.yml          # implemented: container entry point (quality -> secret-scan -> build -> image -> scan -> attest -> verify -> publish)
+  pipeline-noncontainer.yml # implemented: non-container entry point (quality -> secret-scan -> build -> scan)
   quality.yml           # implemented: internal stage
   secret-scan.yml       # implemented: internal stage
   build.yml             # implemented: build/test stage
   image.yml             # implemented: optional container image stage
-  scan.yml              # implemented: SBOM, vuln/VEX gate, SARIF stage
+  scan.yml              # implemented: container SBOM, vuln/VEX gate, SARIF stage
+  scan-noncontainer.yml # implemented: non-container SBOM, vuln/VEX gate, SARIF stage
   attest.yml            # implemented: keyless signing + SLSA provenance stage
   verify.yml            # implemented: in-run signature/provenance smoke check
   publish.yml           # implemented: immutable digest promotion
@@ -176,16 +190,16 @@ through the consumer's committed `bin/mise`, which provides the locked tools.
 Nested stage calls use `$/` so they resolve to that same commit rather than a
 floating branch or tag.
 
-The current entry pipeline composes `quality`, `secret-scan`, `build`, `scan`,
-`attest`, `verify`, and `publish`; independent verification is a separate
-consumer-called workflow. `ci:build` and `ci:test` always execute. The optional
-`image` job is a separate workflow and caller job, so only container consumers
-grant `packages: write`; it builds a self-contained Dockerfile without running
-consumer tasks. The scan job stages its script outside the workspace and
-removes the platform checkout before scanning so `.ci-gates` cannot enter the
-SBOM or vulnerability report. Verification, consumer verification, and
-publication stage their scripts outside the workspace as well; publication runs
-only on protected Git tags.
+The container entry pipeline composes `quality`, `secret-scan`, `build`,
+`image`, `scan`, `attest`, `verify`, and `publish`; independent verification is
+a separate consumer-called workflow. The non-container entry ends at `scan`.
+`ci:build` and `ci:test` always execute. The optional `image` job is a separate
+workflow and caller job, so only container consumers grant `packages: write`; it
+builds a self-contained Dockerfile without running consumer tasks. The scan jobs
+stage their script outside the workspace and remove the platform checkout before
+scanning so `.ci-gates` cannot enter the SBOM or vulnerability report.
+Verification, consumer verification, and publication stage their scripts outside
+the workspace as well; publication runs only on protected Git tags.
 
 Canonical check commands live in `mise` tasks and their scripts. `lefthook`
 and CI are triggers for those commands, not separate definitions. Every
@@ -201,7 +215,7 @@ inputs, required `ci:*` tasks, and early contract validation in `quality`.
 Consumers provide:
 
 ```text
-.github/workflows/ci.yml   # calls pipeline.yml@v1
+.github/workflows/ci.yml   # calls pipeline-noncontainer.yml@v1 or pipeline.yml@v1
 mise.toml                  # includes baseline + language tools + ci:* tasks
 mise.lock                  # locked tool set
 bin/mise                   # same committed wrapper
@@ -232,7 +246,7 @@ workflow outside the platform pipeline.
 | Platform self-CI quality workflow | Implemented |
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
-| `pipeline.yml`, `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `publish` | Implemented |
+| `pipeline.yml`, `pipeline-noncontainer.yml`, `quality`, `secret-scan`, `build`, `scan`, `scan-noncontainer`, `attest`, `verify`, `publish` | Implemented |
 | Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
 | `self-test`, fixture consumers | Planned |
 | Consumer onboarding/contract | Documented; contract check implemented |
@@ -240,7 +254,7 @@ workflow outside the platform pipeline.
 
 ## Related ADRs
 
-- ADR-0001: reusable entry workflow with modular stages (amended by ADR-0009)
+- ADR-0001: reusable entry workflow with modular stages (amended by ADR-0009 and ADR-0015)
 - ADR-0002: consumer task contract over language detection
 - ADR-0005: immutability gate and immutable digest promotion
 - ADR-0006: two-level trust boundary

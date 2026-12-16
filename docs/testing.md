@@ -134,16 +134,22 @@ when actionlint supports the syntax.
 
 The build stage splits trust: `build.yml` only reads contents and runs
 `ci:build`/`ci:test`; the optional `image.yml` job alone gets `packages: write`.
-Non-container consumers leave `image_name` empty, so the image workflow is not
-called and they never grant registry write. The scan stage adds only
-`security-events: write` (plus `actions: read` for private-repository SARIF) and
-does not receive registry or consumer secrets. It removes the platform checkout
-before scanning. The attest stage is called only when an image exists and the
-pipeline ref is protected; its job has only `contents: read`, `packages: write`,
-and `id-token: write`, stages its script outside the workspace, removes the
-platform checkout before signing, and repeats the protected-ref check in the
-script. Non-container and unprotected runs skip without using signing
-permissions. The verify stage is read-only (`contents: read`, `packages: read`),
+Non-container consumers call `pipeline-noncontainer.yml`, which has no image,
+attest, verify, or publish jobs and calls `scan-noncontainer.yml` without
+`packages: read`, so they never grant registry or OIDC write scopes. The
+container `pipeline.yml` keeps `scan.yml` with `packages: read` for private
+image pulls. GitHub validates caller job permissions as a hard ceiling at
+startup, so `tests/scripts/workflow-permissions.bats` asserts the non-container
+entry and scan stage never request `packages` or `id-token` permissions. The
+scan stage adds only `security-events: write` (plus `actions: read` for
+private-repository SARIF) and does not receive registry or consumer secrets. It
+removes the platform checkout before scanning. The attest stage is called only
+when an image exists and the pipeline ref is protected; its job has only
+`contents: read`, `packages: write`, and `id-token: write`, stages its script
+outside the workspace, removes the platform checkout before signing, and
+repeats the protected-ref check in the script. Non-container and unprotected
+runs skip without using signing permissions. The verify stage is read-only
+(`contents: read`, `packages: read`),
 stages its script outside the workspace, and runs only after a successful
 attestation. The publish stage is called only on protected Git tags after
 verification; it has only `contents: read` and `packages: write`, re-runs
@@ -169,8 +175,8 @@ one complete consumer root per branch (ADR-0014).
 
 | Fixture | Shape | Proves |
 |---|---|---|
-| `app` | Non-container application (`image_name` empty) | Build/test pass; image, attest, verify, and publish skip cleanly |
-| `single-image` | One container image + same-run `consumer-verify.yml` | Build → image push → dual SBOM → scan → attest → verify → promote digest → independent verify |
+| `app` | Non-container application calling `pipeline-noncontainer.yml` with minimal permissions | Build/test and scan pass; image, attest, verify, and publish are absent/skipped |
+| `single-image` | One container image calling `pipeline.yml` + same-run `consumer-verify.yml` | Build → image push → dual SBOM → scan → attest → verify → promote digest → independent verify |
 | `positive-vex` | Known fixed HIGH/CRITICAL CVE with valid `.vex/vex.json` | Matching `not_affected` statement suppresses the finding and appears in `summary.md` |
 | `negative-contract` | Missing required `ci:test` task | `quality` fails in `contract-check` with explicit task name |
 | `negative-pin` | Floating action tag / `:latest` Dockerfile base / floating `mise.toml` include | `quality` fails in `pin-lint` |
@@ -191,7 +197,8 @@ Fixture execution rules:
   `true` for `attest`, `verify`, and `publish`.
 - `self-test` asserts exact per-job conclusions and artifact presence rather than
   overall workflow failure so upstream `quality` errors cannot mask a broken
-  downstream negative fixture.
+  downstream negative fixture. For `pipeline-noncontainer.yml`, container-only
+  stages absent from the entry count as `skipped` in fixture manifests (ADR-0015).
 
 ## 6. Correctness dimensions
 

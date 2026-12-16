@@ -37,7 +37,7 @@ Multi-repository, multi-language teams repeatedly reimplement the same delivery 
 | G3 | Real security gates | Deterministic failure on leaked secrets, pin/policy violations, or unexempted HIGH/CRITICAL CVEs. |
 | G4 | Bit-for-bit reproducibility | Identical locked tool versions for local dev, PR runners, and release runners across architectures. |
 | G5 | Immutable release promotion | Promote an already-built, attested image digest with no cross-run artifacts or rebuilds. |
-| G6 | Language & topology independence | New language, non-container app, or multi-image repo changes only consumer tasks and inputs. |
+| G6 | Language & topology independence | New language, non-container app, or multi-image repo changes only consumer tasks, inputs, and the permission-profile entry choice. |
 | G7 | Verifiable trust boundary | Every released artifact has an SBOM, signature, provenance, and an independent verification path. |
 
 ### 2.2 Success Metrics (90 days post-v1.0.0)
@@ -58,10 +58,10 @@ Multi-repository, multi-language teams repeatedly reimplement the same delivery 
 Priority: **M** = Must (v1.0.0) · **S** = Should (v1.x) · **C** = Could (future). Detailed schemas, inputs/outputs, and policies belong in the per-scope specifications; non-functional requirements (NFR-1…NFR-9) are listed in [`delivery-and-acceptance.md`](delivery-and-acceptance.md).
 
 **Platform & reuse**
-- **FR-1 (M).** One reusable entry workflow covers PRs, protected-branch pushes, and release events.
+- **FR-1 (M).** Permission-profile reusable entry workflows (`pipeline.yml` for containers, `pipeline-noncontainer.yml` for non-container consumers) cover PRs, protected-branch pushes, and release events.
 - **FR-2 (M).** Each stage (`quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, `publish`) is independently callable. Platform self-release is separate from the consumer pipeline.
 - **FR-3 (M).** Semver release tags (`v1.x.y`) plus a moving major tag (`@v1`); breaking changes only in a new major.
-- **FR-4 (M).** Support non-container, single-container, and multi-image repos via inputs, without branching on language.
+- **FR-4 (M).** Support non-container, single-container, and multi-image repos via permission-profile entries and inputs, without branching on language.
 - **FR-5 (M).** One trunk-based lifecycle across PRs, protected `main`, and release tags.
 - **FR-6 (M).** Self-test on every change: linting, pin policies, and fixture consumer repos.
 - **FR-7 (S).** Monorepo support via directory-scoped tasks and matrix dispatch.

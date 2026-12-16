@@ -35,6 +35,13 @@ pinned trust policy is. See ADR-0006.
 - Workflow root declares `permissions: {}`.
 - Each job grants only the scopes it needs (`contents`, `packages`,
   `id-token`, `security-events`, etc.).
+- GitHub applies caller job permissions as a compile-time ceiling across
+  nested reusable workflows, even for skipped jobs. Non-container consumers
+  therefore call `pipeline-noncontainer.yml` with only `actions: read`,
+  `contents: read`, and `security-events: write`; they never grant `packages`
+  or `id-token` permissions. Container consumers call `pipeline.yml` and grant
+  `packages: write` and `id-token: write` for image build, signing, and
+  promotion (ADR-0015).
 - `actions/checkout` uses `persist-credentials: false`.
 - Every job sets `timeout-minutes`; `concurrency` cancels superseded PR runs.
 
@@ -109,9 +116,10 @@ statements are recorded in the job summary so they are auditable.
 ### 3.8 Signing, attestation, and promotion
 
 - Sign and attest (SLSA/build provenance) only on protected branches and tags.
-  The pipeline gates on `github.ref_protected`; the script also requires
-  `REF_PROTECTED=true` and rejects non-branch/tag refs. Unprotected and
-  non-container runs skip without write permissions being used.
+  The container entry gates on `github.ref_protected`; the script also requires
+  `REF_PROTECTED=true` and rejects non-branch/tag refs. Unprotected runs skip
+  without write permissions being used; non-container consumers never request
+  those permissions because they call `pipeline-noncontainer.yml`.
 - Use keyless Sigstore signing: `cosign` obtains a short-lived GitHub OIDC token
   (`id-token: write`), signs the immutable `image_ref@sha256:<digest>`, and
   records the signature in Fulcio/Rekor. The attest job gets only
