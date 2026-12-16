@@ -23,6 +23,31 @@ my-service/
 The workflow stays thin. Build, test, and packaging logic live in `mise` tasks,
 not in copied workflow YAML.
 
+External consumers include the `ci-gates` baseline manifest in `mise.toml` via
+a pinned `git::` reference (`?ref=v1`, a semver tag, or a full commit SHA), then
+declare their language runtimes and `ci:*` tasks and commit `mise.lock`:
+
+```toml
+include = [
+  "git::https://github.com/richardmoalic/ci-gates.git//mise/ci.toml?ref=v1",
+]
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
+
+[tasks."ci:build"]
+run = "..."
+
+[tasks."ci:test"]
+run = "..."
+```
+
+Generate and update the lockfile with `./bin/mise lock`. `pin-lint` rejects
+floating `?ref=main`/`?ref=master` or unpinned `oci::`/`zip::` includes in
+`mise.toml`, and `contract-check` rejects missing or commented-out baseline
+includes.
+
 ## 2. Required tasks
 
 | Task | Required | Purpose |
@@ -293,8 +318,13 @@ read access for the separate scan job.
 - Build-job files are not present in the separate scan job. Non-container
   consumers that scan built output must use a `ci:scan-target` task that creates
   or locates that output in the scan checkout, or scan committed inputs.
-- Pin base images by `@sha256` in the Dockerfile. `pin-lint` rejects floating
-  image tags.
+- Pin base images by `@sha256` in the Dockerfile. `pin-lint` inspects tracked
+  `Dockerfile*` files and rejects `:latest`, variable base references, and
+  unpinned `FROM` tags.
+- `pipeline.yml` scopes concurrency per workflow, ref, `image_name`, and
+  `image_target`, but stage artifacts (`scan-results`, `attest-results`,
+  `verify-results`, `publish-results`) and scalar pipeline outputs are still
+  single-target; multi-image support in one run is a planned increment.
 
 ## 7. Independent verification
 
@@ -341,3 +371,4 @@ YAML, or create a `CONTRACT.md` file.
 - ADR-0009: separate platform release from the consumer pipeline
 - ADR-0012: in-run verification and immutable digest promotion
 - ADR-0013: independent consumer verification workflow and trust policy
+- ADR-0014: fixture consumer repositories and self-test harness

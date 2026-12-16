@@ -55,9 +55,13 @@ least-privilege job. When `image_name` is set, the pipeline also calls
 `image.yml`; its isolated `packages: write` job builds the consumer Dockerfile,
 pushes `ghcr.io/<owner>/<image>:sha-<short>`, and outputs the registry digest.
 The image job does not run consumer tasks, so Dockerfiles must be self-contained
-(use a multi-stage build). Non-container consumers leave `image_name` empty and
-never grant `packages: write`. Container builds are single-platform in this
-increment; multi-platform and multi-image support are later additions.
+(use a multi-stage build) and `pin-lint` enforces `@sha256` base-image pinning on
+tracked `Dockerfile*` files as well as pinned refs on `mise.toml` remote
+includes. Non-container consumers leave `image_name` empty and never grant
+`packages: write`. `pipeline.yml` scopes its concurrency key by `image_name`
+and `image_target`, but stage artifacts (`scan-results`, `attest-results`,
+`verify-results`, `publish-results`) and scalar pipeline outputs remain
+single-target; multi-platform and multi-image support are later additions.
 
 The `scan` stage runs after the build and optional image jobs. It scans
 `image_ref@image_digest` for container consumers and a repository path for
@@ -246,3 +250,4 @@ workflow outside the platform pipeline.
 - ADR-0011: keyless attestation and SLSA provenance
 - ADR-0012: in-run verification and immutable digest promotion
 - ADR-0013: independent consumer verification workflow and trust policy
+- ADR-0014: fixture consumer repositories and self-test harness
