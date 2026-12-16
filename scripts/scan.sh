@@ -428,7 +428,8 @@ cd "$work_dir"
 
 syft_args=(scan --quiet -c "$syft_config" --output "spdx-json=$sbom_spdx" --output "cyclonedx-json=$sbom_cdx")
 if [[ "$target_kind" == "path" ]]; then
-	syft_args+=(--exclude '.git/**' --exclude '.ci-gates/**')
+	# Syft requires exclusion patterns to start with ./, */, or **/.
+	syft_args+=(--exclude '**/.git/**' --exclude '**/.ci-gates/**')
 fi
 syft_args+=("$syft_source")
 

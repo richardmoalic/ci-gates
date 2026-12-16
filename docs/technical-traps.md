@@ -377,5 +377,16 @@ gate verdicts; never weaken a gate to work around a trap.
   consumers. Never grant unused registry or OIDC scopes to satisfy startup
   validation. See ADR-0015 and `tests/scripts/workflow-permissions.bats`.
 
+## 37. Syft rejects leading-dot source exclusion patterns
+
+- **Symptom:** non-container scans fail with `syft failed to generate SPDX and
+  CycloneDX SBOMs`; the container scan path passes.
+- **Cause:** Syft 1.57 validates exclusion patterns and requires them to start
+  with `./`, `*/`, or `**/`. The old `.git/**` and `.ci-gates/**` patterns made
+  every path scan fail before producing SBOMs.
+- **Fix:** use `**/.git/**` and `**/.ci-gates/**` for path scans; keep the
+  patterns asserted in `tests/scripts/scan.bats`. Do not remove exclusions so
+  `.git` or the staged platform checkout leaks into the SBOM.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014, 0015.
