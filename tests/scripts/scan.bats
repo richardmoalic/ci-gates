@@ -243,6 +243,8 @@ write_vex() {
 	grep -Fq -- '--ignore-policy' "$TRIVY_ARGS_FILE"
 	grep -Fq -- '--config' "$TRIVY_ARGS_FILE"
 	grep -Fq -- 'syft-empty.yaml' "$SYFT_ARGS_FILE"
+	grep -Fq -- '--exclude **/.git/**' "$SYFT_ARGS_FILE"
+	grep -Fq -- '--exclude **/.ci-gates/**' "$SYFT_ARGS_FILE"
 	! grep -Fq -- "cwd=$REPO" "$SYFT_ARGS_FILE"
 	! grep -Fq -- "cwd=$REPO" "$TRIVY_ARGS_FILE"
 	grep -Fq -- '--severity HIGH,CRITICAL' "$TRIVY_ARGS_FILE"
