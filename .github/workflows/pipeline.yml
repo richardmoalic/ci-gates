@@ -142,7 +142,7 @@ on:
         value: ${{ jobs.publish.outputs.publish_artifact }}
 permissions: {}
 concurrency:
-  group: ci-gates-${{ github.workflow }}-${{ github.ref }}
+  group: ci-gates-${{ github.workflow }}-${{ github.ref }}-${{ inputs.image_name }}-${{ inputs.image_target }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   quality:

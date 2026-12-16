@@ -32,7 +32,7 @@ if [[ ! -f "mise.lock" ]]; then
 	fail "Missing mise.lock. Run ./bin/mise lock and commit the result."
 fi
 
-if ! grep -Eq 'ci\.toml' mise.toml; then
+if ! grep -Eq 'ci\.toml' < <(grep -Ev '^[[:space:]]*#' mise.toml || true); then
 	fail "mise.toml must include the ci-gates baseline (mise/ci.toml). See docs/onboarding.md."
 fi
 

@@ -27,9 +27,12 @@ when it should.
 
 - `pin-lint`:
   - Pass: full-SHA actions, local and `$/` self references, protected semver
-    reusable workflow tags, and `@sha256` images.
-  - Fail: action tags or branch refs, `:latest`, undigested images, and
-    `releases/latest`.
+    reusable workflow tags, digest-pinned workflow/service/Dockerfile base images
+    (plus `scratch` and multi-stage `AS` aliases), and `mise.toml` `git::`/`oci::`
+    includes pinned to a full SHA, semver/major tag, or `@sha256` digest.
+  - Fail: action tags or branch refs, `:latest`, undigested workflow/Dockerfile
+    images, variable Dockerfile `FROM` refs, `releases/latest`, floating `?ref=`
+    or unpinned `oci::`/`zip::` includes in `mise.toml`.
 - No unverified remote execution: `remote-exec-lint` rejects `curl | sh`,
   `wget | bash`, and shell process substitution from a download in workflow and
   script fixtures (separate from pin-lint).
@@ -110,9 +113,10 @@ when it should.
   crane binary and do not contact GHCR.
 - Lefthook delegation: every pre-commit and commit-msg command must invoke a
   `mise` task; a config test rejects raw tool commands and missing tasks.
-- Contract check: missing/renamed `ci:*` tasks or env vars produce an explicit,
-  named error rather than an opaque shell failure; optional capabilities are
-  emitted as outputs.
+- Contract check: missing/renamed `ci:*` tasks, missing `bin/mise`/`mise.toml`/
+  `mise.lock`, or missing/commented-out `ci.toml` baseline includes produce an
+  explicit, named error rather than an opaque shell failure; optional
+  capabilities are emitted as outputs.
 - Shell lint: tracked files under `bin/` and `scripts/` are discovered by
   shebang and checked with `shellcheck`; extensionless wrappers such as
   `bin/mise` are included.
@@ -160,19 +164,34 @@ proof that a consumer pipeline ran.
 
 ## 5. Fixture consumer repos
 
+Live E2E fixtures live in a separate public `ci-gates-fixtures` repository, with
+one complete consumer root per branch (ADR-0014).
+
 | Fixture | Shape | Proves |
 |---|---|---|
-| `app` | Non-container application (`image_name` empty) | Build/test pass; image job skips cleanly |
-| `single-image` | One container image | Build → image push → dual SBOM → scan → attest → verify → promote digest |
-| `multi-image` | Matrix of images | Per-target build/scan/attest and digest outputs |
-| `negative-cve` | HIGH/CRITICAL finding without VEX | Gate fails and SARIF is retained |
-| `negative-vex` | Invalid or expired VEX | Gate fails before scan with an actionable message |
-| `negative-*` | Deliberately broken inputs | Each blocking gate fails for the right reason |
+| `app` | Non-container application (`image_name` empty) | Build/test pass; image, attest, verify, and publish skip cleanly |
+| `single-image` | One container image + same-run `consumer-verify.yml` | Build → image push → dual SBOM → scan → attest → verify → promote digest → independent verify |
+| `positive-vex` | Known fixed HIGH/CRITICAL CVE with valid `.vex/vex.json` | Matching `not_affected` statement suppresses the finding and appears in `summary.md` |
+| `negative-contract` | Missing required `ci:test` task | `quality` fails in `contract-check` with explicit task name |
+| `negative-pin` | Floating action tag / `:latest` Dockerfile base / floating `mise.toml` include | `quality` fails in `pin-lint` |
+| `negative-lock` | Out-of-sync `mise.toml` and `mise.lock` | `quality` fails at `mise lock --check` |
+| `negative-secret` | Synthetic leaked secret (PR + push) | `quality` passes; `secret-scan` fails on full history and `BASE_SHA..HEAD_SHA` |
+| `negative-cve` | HIGH/CRITICAL finding without VEX | `quality`/`secret-scan`/`build` pass; `scan` fails and retains `scan-results` / SARIF |
+| `negative-vex` | Invalid, expired, or non-matching `.vex/vex.json` | `quality`/`secret-scan`/`build` pass; `scan` fails with an actionable error |
+| `negative-consumer-verify` | Mismatched `source_digest`, `builder_sha`, or `image_tag` | `consumer-verify.yml` fails closed |
+| `multi-image` *(planned)* | Matrix of images | Deferred until `ci-gates` supports per-target artifact names and multi-target outputs |
 
-Negative fixtures cover: leaked secret, out-of-sync lockfile, floating tag,
-`:latest`, unexempted HIGH/CRITICAL CVE, and invalid/expired VEX statement.
-Positive VEX coverage must prove a matching `not_affected` statement suppresses
-the finding and appears in the summary; non-matching statements must not.
+Fixture execution rules:
+
+- Canonical fixture branches pin `@v1`; the `self-test` harness tests unmerged
+  `ci-gates` commits by pushing ephemeral SHA-pinned branches (`@<ci-gates-sha>`
+  with Conventional Commits) and unique protected E2E tags (`single-image-e2e-*`).
+- Wildcard repository rulesets on the public `ci-gates-fixtures` repository
+  protect both canonical and ephemeral E2E refs so `github.ref_protected` is
+  `true` for `attest`, `verify`, and `publish`.
+- `self-test` asserts exact per-job conclusions and artifact presence rather than
+  overall workflow failure so upstream `quality` errors cannot mask a broken
+  downstream negative fixture.
 
 ## 6. Correctness dimensions
 
@@ -207,4 +226,4 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 consumer verification, and platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012, 0013.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012, 0013, 0014.

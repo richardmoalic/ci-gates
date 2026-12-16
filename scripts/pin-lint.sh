@@ -121,10 +121,138 @@ check_images() {
 	done < <(yq e -r '(.jobs // {}) | .[] | (.services // {}) | .[] | .image // ""' "$file" 2>/dev/null)
 }
 
+# report writes to stderr, not to the file being read.
+# shellcheck disable=SC2094
+check_dockerfile() {
+	local file="$1"
+	local line line_no=0 rest token image image_lc alias
+	local -a tokens=()
+	local -a stage_aliases=()
+	local idx seen_alias is_stage
+
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		line_no=$((line_no + 1))
+		line="${line%$'\r'}"
+		[[ "$line" =~ ^[[:space:]]*# ]] && continue
+		[[ "$line" =~ ^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]+(.*)$ ]] || continue
+
+		rest="${BASH_REMATCH[1]}"
+		read -r -a tokens <<<"$rest"
+		image=""
+		alias=""
+		idx=0
+		while ((idx < ${#tokens[@]})); do
+			token="${tokens[$idx]}"
+			case "$token" in
+			--*=*)
+				idx=$((idx + 1))
+				;;
+			*)
+				image="$token"
+				idx=$((idx + 1))
+				break
+				;;
+			esac
+		done
+
+		if ((idx + 1 < ${#tokens[@]})); then
+			if [[ "${tokens[$idx]}" =~ ^[Aa][Ss]$ ]]; then
+				alias="${tokens[$((idx + 1))]}"
+				alias="${alias,,}"
+			fi
+		fi
+
+		[[ -n "$image" ]] || continue
+		image_lc="${image,,}"
+
+		is_stage=0
+		if [[ "$image_lc" == "scratch" ]]; then
+			is_stage=1
+		else
+			for seen_alias in "${stage_aliases[@]+"${stage_aliases[@]}"}"; do
+				if [[ "$image_lc" == "$seen_alias" ]]; then
+					is_stage=1
+					break
+				fi
+			done
+		fi
+
+		if ((is_stage == 0)); then
+			if [[ "$image" == *'$'* ]]; then
+				report "$file" "$line_no" "Dockerfile base image '$image' must be a literal @sha256 digest-pinned reference."
+			elif [[ "$image_lc" == *":latest" || "$image_lc" == *":latest@"* ]]; then
+				report "$file" "$line_no" "Floating ':latest' base image is not allowed in Dockerfile: '$image'."
+			elif [[ ! "$image" =~ @sha256:[0-9a-fA-F]{64}$ ]]; then
+				report "$file" "$line_no" "Dockerfile base image '$image' must be digest-pinned (@sha256:...)."
+			fi
+		fi
+
+		if [[ -n "$alias" ]]; then
+			stage_aliases+=("$alias")
+		fi
+	done <"$file"
+}
+
+# report writes to stderr, not to the file being read.
+# shellcheck disable=SC2094
+check_mise_toml() {
+	local file="$1"
+	local line line_no=0 inc ref section=""
+	local inc_re='["'\''[:space:]=]((git|oci|zip)::[^]"'\''[:space:],]+)'
+	local ref_re='[\?&]ref=([^&"'\''[:space:]]+)'
+	local latest_tool_re='^[[:space:]]*[A-Za-z0-9_./:-]+[[:space:]]*=[[:space:]]*["'\'']?latest["'\'']?[[:space:]]*$'
+
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		line_no=$((line_no + 1))
+		line="${line%$'\r'}"
+		[[ "$line" =~ ^[[:space:]]*# ]] && continue
+		line="${line%%#*}"
+
+		if [[ "$line" =~ ^[[:space:]]*\[([^\]]+)\] ]]; then
+			section="${BASH_REMATCH[1]}"
+			continue
+		fi
+
+		while [[ "$line" =~ $inc_re ]]; do
+			inc="${BASH_REMATCH[1]}"
+			line="${line#*"$inc"}"
+			case "$inc" in
+			git::*)
+				if [[ "$inc" =~ $ref_re ]]; then
+					ref="${BASH_REMATCH[1]}"
+					if ! is_full_sha "$ref" && ! is_semver "$ref" && ! is_major_tag "$ref"; then
+						report "$file" "$line_no" "mise.toml git include '$inc' must pin ?ref= to a full SHA or protected semver/major tag."
+					fi
+				else
+					report "$file" "$line_no" "mise.toml git include '$inc' must pin ?ref= to a full SHA or protected semver/major tag."
+				fi
+				;;
+			oci::*)
+				if [[ "$inc" == *":latest"* || ! "$inc" =~ @sha256:[0-9a-fA-F]{64}$ ]]; then
+					report "$file" "$line_no" "mise.toml OCI include '$inc' must be digest-pinned (@sha256:...)."
+				fi
+				;;
+			zip::*)
+				report "$file" "$line_no" "mise.toml zip include '$inc' is not pinned by digest; use a pinned git:: or oci:: include."
+				;;
+			esac
+		done
+
+		if [[ "$section" == "tools" || "$section" == tools.* ]]; then
+			if [[ "$line" =~ $latest_tool_re ]]; then
+				report "$file" "$line_no" "Floating 'latest' tool version is not allowed in mise.toml."
+			fi
+		fi
+	done <"$file"
+}
+
 workflow_files=()
 policy_files=()
+docker_files=()
+mise_files=()
 
 while IFS= read -r -d '' path; do
+	base="${path##*/}"
 	case "$path" in
 	.github/workflows/*.yml | .github/workflows/*.yaml)
 		workflow_files+=("$root/$path")
@@ -144,12 +272,29 @@ while IFS= read -r -d '' path; do
 		*) policy_files+=("$root/$path") ;;
 		esac
 		;;
+	mise.toml)
+		mise_files+=("$root/$path")
+		;;
 	esac
-done < <(git -C "$root" ls-files -z -- .github/workflows .github/actions scripts)
+
+	case "$base" in
+	Dockerfile | Dockerfile.* | *.Dockerfile)
+		docker_files+=("$root/$path")
+		;;
+	esac
+done < <(git -C "$root" ls-files -z)
 
 for path in "${workflow_files[@]}"; do
 	check_uses "$path"
 	check_images "$path"
+done
+
+for path in "${docker_files[@]}"; do
+	check_dockerfile "$path"
+done
+
+for path in "${mise_files[@]}"; do
+	check_mise_toml "$path"
 done
 
 for path in "${policy_files[@]}"; do

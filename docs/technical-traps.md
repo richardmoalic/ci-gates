@@ -322,5 +322,33 @@ gate verdicts; never weaken a gate to work around a trap.
   `./bin/mise exec -- env IMAGE_REF="$IMAGE_REF" ... bash script.sh`) or pass
   them as script arguments. Scrub configuration keys the script must own.
 
+## 33. Multi-image matrix callers collide on artifacts and outputs
+
+- **Symptom:** invoking `pipeline.yml` from a caller `strategy.matrix` cancels
+  sibling legs on PRs or overwrites `scan-results` / `attest-results` /
+  `verify-results` / `publish-results` artifacts.
+- **Cause:** `pipeline.yml` originally keyed concurrency only on workflow + ref,
+  and stage workflows still use fixed artifact names with `overwrite: true` and
+  scalar pipeline outputs.
+- **Fix:** `pipeline.yml` concurrency is scoped by `image_name` and
+  `image_target`, and full `multi-image` fixture/matrix testing remains deferred
+  until stage workflows support per-target artifact names and multi-target
+  outputs.
+
+## 34. Fixture self-test pitfalls (`ci-gates-fixtures`)
+
+- **Symptom:** fixture E2E runs skip `publish`, fail to test PR changes, fail on
+  repeated tag runs, or falsely report a negative fixture as passing.
+- **Cause:** `workflow_dispatch` runs on branch refs (skipping `publish` and PR
+  `BASE_SHA..HEAD_SHA` checks), `publish.sh` rejects overwriting a static tag,
+  `@v1` pins execute released code rather than the PR under test, private
+  repos on GitHub Free evaluate `github.ref_protected` as `false`, and checking
+  only overall workflow failure hides upstream `quality` errors.
+- **Fix:** host fixtures in a separate public repo with wildcard rulesets
+  covering ephemeral SHA-pinned branches (`@<ci-gates-sha>`), push a fresh
+  protected E2E tag per run (`single-image-e2e-*`), include a PR-triggered
+  fixture check, and assert per-job conclusions against a fixture manifest. See
+  ADR-0014.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
-0013.
+0013, 0014.

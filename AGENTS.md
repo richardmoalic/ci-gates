@@ -45,6 +45,7 @@ ADRs in [`.agent/decisions/`](.agent/decisions/) are authoritative for accepted 
 | 0011 | Keyless attestation and SLSA provenance |
 | 0012 | In-run verification and immutable digest promotion |
 | 0013 | Independent consumer verification workflow and trust policy |
+| 0014 | Fixture consumer repositories and self-test harness |
 
 ---
 
