@@ -60,6 +60,36 @@ TOML
     [[ "$output" == *"must include the ci-gates baseline"* ]]
 }
 
+@test "fails when ci.toml only appears in a comment" {
+    setup_contract
+    write_file "$REPO/mise.toml" <<'TOML'
+# include = ["./mise/ci.toml"]
+[tools]
+jq = "1.8.2"
+TOML
+
+    run env MISE_BIN="$REPO/bin/mise" bash "$REPO_ROOT/scripts/contract-check.sh" "$REPO"
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"must include the ci-gates baseline"* ]]
+}
+
+@test "accepts a remote git:: baseline include" {
+    setup_contract
+    write_file "$REPO/mise.toml" <<'TOML'
+include = [
+  "git::https://github.com/richardmoalic/ci-gates.git//mise/ci.toml?ref=v1",
+]
+TOML
+    output_file="$BATS_TEST_TMPDIR/github-output"
+
+    run env MISE_BIN="$REPO/bin/mise" GITHUB_OUTPUT="$output_file" \
+        bash "$REPO_ROOT/scripts/contract-check.sh" "$REPO"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"contract-check: OK"* ]]
+}
+
 @test "fails when the committed mise wrapper is missing" {
     setup_contract
     rm "$REPO/bin/mise"
