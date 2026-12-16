@@ -27,6 +27,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          # Check out the PR head so commit-lint inspects the real commits
+          # instead of GitHub's synthetic merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Checkout ci-gates
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +51,7 @@ jobs:
       - name: Validate commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: ./bin/mise exec -- bash .ci-gates/scripts/commit-lint.sh .
       - name: Generate tool manifest
         env:

@@ -350,5 +350,18 @@ gate verdicts; never weaken a gate to work around a trap.
   fixture check, and assert per-job conclusions against a fixture manifest. See
   ADR-0014.
 
+## 35. Reusable quality workflow lints GitHub's synthetic merge commit
+
+- **Symptom:** a consumer PR fails `commit-lint` with a message like
+  `Merge <sha> into <sha>` even though every PR commit follows Conventional
+  Commits.
+- **Cause:** `actions/checkout` in a `pull_request` run defaults to the merge
+  ref, and `quality.yml` lints `base..HEAD`; the synthetic merge commit is
+  included in that range.
+- **Fix:** check out `github.event.pull_request.head.sha || github.sha` in
+  `quality.yml`, and pass the same expression as `HEAD_SHA` to `commit-lint.sh`
+  so it evaluates the real PR commits. `tests/scripts/commit-lint.bats` covers a
+  merge commit at `HEAD` with a valid `HEAD_SHA` range.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014.
