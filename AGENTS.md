@@ -239,6 +239,7 @@ Before modifying a subsystem, read its relevant documentation.
 | [`.agent/decisions/`](.agent/decisions/) | Authoritative ADRs (how and why). |
 | [`docs/security.md`](docs/security.md) | Detailed security requirements and trust model. |
 | [`docs/consumer-verification.md`](docs/consumer-verification.md) | Independent consumer verification workflow, trust policy, and limitations. |
+| [`docs/release.md`](docs/release.md) | Platform-only signed release workflow, required secrets, verification, and recovery. |
 | [`docs/testing.md`](docs/testing.md) | Detailed testing strategy and fixtures. |
 | [`docs/local-workflow-testing.md`](docs/local-workflow-testing.md) | Local `act` dry-run and workflow testing limits. |
 | [`docs/technical-traps.md`](docs/technical-traps.md) | Detailed known traps and debugging notes. |

@@ -1,0 +1,70 @@
+# Platform Release
+
+`ci-gates` releases the platform itself separately from consumer application
+release. The consumer pipeline ends at immutable digest `publish`; it does not
+call a release stage (ADR-0009).
+
+## Workflow
+
+`.github/workflows/release.yml` is a platform-only, manual `workflow_dispatch`
+workflow. Dispatch it from `refs/heads/main` with a semver version such as
+`1.0.0`:
+
+1. Check out main and install the locked tool set.
+2. Run `scripts/release-platform.sh` to validate the clean checked-out main
+   commit, reject an existing or older version, and generate release notes from
+   Conventional Commits with `cog changelog`.
+3. Create SSH-signed annotated tags `vX.Y.Z` and the moving major tag `vX`, then
+   push both atomically. Moving a major tag uses a lease and is allowed only
+   when the previous major tag commit is an ancestor of the release commit.
+4. Create the GitHub release for `vX.Y.Z` with the generated changelog as its
+   notes (`gh release create --verify-tag`).
+5. Dispatch `.github/workflows/self-test.yml` on the new release tag. A tag
+   pushed with `GITHUB_TOKEN` does not trigger `push` workflows, so the
+   post-release self-test dispatch is explicit.
+
+The release job has only `contents: write`. A separate
+`fixture-self-test` job has only `actions: write` and `contents: read` to
+dispatch the tag self-test. The workflow is not reusable and is never called by
+the consumer pipeline.
+
+## Required secret
+
+Configure the repository secret `PLATFORM_TAG_SIGNING_KEY` with an unencrypted
+OpenSSH private key used to sign annotated release tags. For example, generate
+an ed25519 key offline, store the private key as the secret, and publish the
+public key for tag verification:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "ci-gates release" -f ci-gates-release-signing-key
+gh secret set PLATFORM_TAG_SIGNING_KEY --repo richardmoalic/ci-gates < ci-gates-release-signing-key
+ssh-keygen -y -f ci-gates-release-signing-key
+```
+
+If the secret is absent, the release script fails before creating or pushing
+tags. Live fixture execution also needs `CI_GATES_FIXTURES_TOKEN`; when it is
+absent, the dispatched self-test emits a notice and skips live steps rather
+than reporting a live pass.
+
+## Verify a release
+
+```bash
+git fetch --tags origin
+printf 'ci-gates-release %s\n' "$PUBLIC_KEY" > allowed_signers
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=allowed_signers tag -v v1.0.0
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=allowed_signers tag -v v1
+gh release view v1.0.0 --repo richardmoalic/ci-gates
+gh run list --repo richardmoalic/ci-gates --workflow self-test.yml --event workflow_dispatch
+```
+
+## Recovery
+
+- A pre-existing `vX.Y.Z` tag is rejected; release tags are immutable. Bump the
+  version instead of deleting or overwriting a published tag.
+- A moving major tag is rejected if it is not an ancestor of the new release
+  commit, and the atomic push lease fails if another release moved it during the
+  run.
+- If GitHub release creation fails after the atomic tag push succeeds, the tags
+  remain published and the workflow reports the failure explicitly. Create or
+  repair the release for that tag manually; do not delete the immutable version
+  tag.

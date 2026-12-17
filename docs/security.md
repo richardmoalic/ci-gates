@@ -164,6 +164,24 @@ statements are recorded in the job summary so they are auditable.
   `contents: read` and `packages: read`, receives no `id-token`, writes nothing
   to the registry, and runs no consumer tasks.
 
+### 3.9 Platform release tags
+
+- Platform self-release is a separate manual `workflow_dispatch` workflow on
+  `main`, never a consumer stage. The tag/release job has only
+  `contents: write`; a separate job has only `actions: write` and
+  `contents: read` to dispatch the tag self-test.
+- Release tags require the repository secret `PLATFORM_TAG_SIGNING_KEY`. The
+  script creates SSH-signed annotated `vX.Y.Z` and moving `vX` tags, verifies
+  both signatures locally, and pushes them atomically. It rejects existing or
+  older versions and major-tag moves that are not descendants, and uses a lease
+  to prevent concurrent releases from overwriting the major tag.
+- Release notes are generated from Conventional Commits; the GitHub release is
+  created with `--verify-tag`. The workflow never rebuilds or promotes a
+  consumer application artifact.
+- A `GITHUB_TOKEN` tag push does not trigger `push` workflows, so the release
+  workflow explicitly dispatches `self-test.yml` on the new tag. This dispatch
+  is not evidence that the fixture run passed; inspect the separate run.
+
 ## 4. Verification and response
 
 - Consumers verify independently through `consumer-verify.yml` and their own

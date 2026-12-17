@@ -15,7 +15,7 @@ when it should.
 
 | Layer | What | Runs |
 |---|---|---|
-| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest`, `verify`, `publish` | Every PR |
+| Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest`, `verify`, `publish`, `release-platform` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
 | Self-test harness | Manifest selection, trigger mapping, pin rewriting, lockfile sync, cleanup, and exact run assertions using fake `gh` and local git repositories | Every PR |
 | Fixture E2E | Live pipeline against public fixture consumer branches | Trusted PRs and `v*` release tags; fork PRs skip and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live execution |
@@ -135,6 +135,20 @@ when it should.
   `negative-lock`/`negative-pin`), PR close and branch cleanup, write-once tag
   retention, and cleanup after assertion failure using a local bare git repo and
   fake `gh`.
+- Platform release (`scripts/release-platform.sh`): creates SSH-signed annotated
+  semver and moving major tags, verifies signatures against the derived public
+  key, pushes both tags atomically, generates Conventional Commit release notes
+  for the new range, and creates the GitHub release with notes; rejects missing
+  signing keys, malformed versions, non-main refs, mismatched commits, existing
+  immutable version tags, older versions, non-Conventional commits, invalid
+  keys, backwards major-tag moves, and reports GitHub release failures after a
+  successful tag push. Tests use local Git repositories, throwaway SSH keys, and
+  fake `gh`; no tag or release is published remotely.
+- Release workflow permissions: `workflow-permissions.bats` asserts the
+  platform-only release workflow is `workflow_dispatch` only, starts from
+  `permissions: {}`, grants the tag/release job only `contents: write`, pins
+  checkout with `persist-credentials: false`, and grants a separate fixture
+  job only `actions: write`/`contents: read` to dispatch the tag self-test.
 
 Use table-driven tests with positive and negative fixtures for each script. Run
 them with `./bin/mise run test:scripts`.
@@ -191,6 +205,16 @@ execution. Until the fixture repository has a dispatch credential and all
 fixture branches, live execution remains partial; static validation and fake-`gh`
 integration tests do not prove GHCR accepts signatures, GitHub issues an OIDC
 token, or a tag is promoted.
+
+Platform self-release is implemented separately in
+`.github/workflows/release.yml` and `scripts/release-platform.sh`; it is never
+called by consumer workflows. Its release job gets only `contents: write` and
+requires `PLATFORM_TAG_SIGNING_KEY` for SSH-signed annotated tags. Because tag
+pushes made with `GITHUB_TOKEN` do not trigger `push` workflows, a separate
+least-privilege job explicitly dispatches `self-test.yml` on the new release tag
+with `actions: write` and `contents: read`. The release workflow cannot be
+treated as live evidence until the signing key and fixture credential are
+configured and a real `v*` release tag is exercised.
 
 ## 5. Fixture consumer repos
 

@@ -56,9 +56,16 @@ write scopes.
 | `publish` | validate and re-tag the built digest; no rebuild |
 
 There is no shared `release` stage. Consumer application release is outside the
-platform pipeline. Platform self-release is a separate workflow that produces
-signed semver tags and `@v1`; release-please is optional and platform-only
-(ADR-0009).
+platform pipeline. Platform self-release is a separate, platform-only workflow
+(`.github/workflows/release.yml`) that produces SSH-signed semver tags,
+generates release notes from Conventional Commits, and moves the major tag;
+release-please is optional and platform-only (ADR-0009). The workflow is manual
+`workflow_dispatch` on `main`, validates the checkout with
+`scripts/release-platform.sh`, pushes `vX.Y.Z` and `vX` atomically with a lease,
+creates the GitHub release, and explicitly dispatches `self-test.yml` on the
+new tag because `GITHUB_TOKEN` tag pushes do not trigger push workflows. It
+requires the `PLATFORM_TAG_SIGNING_KEY` secret; see
+[`docs/release.md`](release.md).
 
 The `build` stage runs `ci:build` and `ci:test` through `build.yml` in a
 least-privilege job. The container entry (`pipeline.yml`) additionally calls
@@ -153,6 +160,7 @@ and runs no consumer tasks.
   ci.yml                # implemented: platform self-CI quality
   codeql.yml            # implemented: platform CodeQL
   self-test.yml         # implemented: fixture E2E on trusted PRs and release tags
+  release.yml           # implemented: platform-only signed semver/major tags and changelog
   release-please.yml    # optional platform-only release automation
 .github/actions/setup/action.yml  # optional composite: locked mise install
 mise/ci.toml            # implemented: baseline tool manifest
@@ -172,6 +180,7 @@ scripts/
   run-manifest.sh       # implemented: write ci-tools.json
   self-test.sh          # implemented: fixture self-test orchestrator
   self-test-assert.sh   # implemented: exact fixture assertion gate
+  release-platform.sh   # implemented: signed platform tags, changelog, GitHub release
 docs/
   architecture.md       # this document
   onboarding.md         # consumer contract and onboarding
@@ -266,7 +275,7 @@ workflow outside the platform pipeline.
 | Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
 | `self-test`, fixture consumers | Harness implemented; live execution requires `CI_GATES_FIXTURES_TOKEN` and full fixture branches (only `app` and `single-image` bootstrap fixtures currently exist) |
 | Consumer onboarding/contract | Documented; contract check implemented |
-| Platform self-release workflow | Planned; release-please optional |
+| Platform self-release workflow | Implemented; requires `PLATFORM_TAG_SIGNING_KEY` (tag signing) and `CI_GATES_FIXTURES_TOKEN` for live post-release fixture E2E; no `v1.0.0` tag yet |
 
 ## Related ADRs
 
