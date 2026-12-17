@@ -53,9 +53,13 @@ command -v "$gh_bin" >/dev/null 2>&1 || fail "gh is required; run this harness t
 command -v "$git_bin" >/dev/null 2>&1 || fail "git is required"
 [[ -f "$assert_script" ]] || fail "assertion script not found: $assert_script"
 
-if [[ -n "$fixtures_token" ]]; then
-	export GH_TOKEN="$fixtures_token"
-fi
+gh_run() {
+	if [[ -n "$fixtures_token" ]]; then
+		GH_TOKEN="$fixtures_token" "$gh_bin" "$@"
+	else
+		"$gh_bin" "$@"
+	fi
+}
 
 run_id="$(printf '%s' "$run_id" | tr -c 'A-Za-z0-9._-' '-')"
 run_id="${run_id%-}"
@@ -84,7 +88,7 @@ cleanup() {
 		# Close pull requests before deleting their head branches.
 		while IFS=$'\t' read -r kind ref; do
 			[[ "$kind" == "pr" && -n "${ref:-}" ]] || continue
-			"$gh_bin" api --method PATCH "repos/${fixtures_repository}/pulls/${ref}" -f state=closed >/dev/null 2>&1 ||
+			gh_run api --method PATCH "repos/${fixtures_repository}/pulls/${ref}" -f state=closed >/dev/null 2>&1 ||
 				warn "could not close self-test pull request #${ref}"
 		done <"$cleanup_file"
 		while IFS=$'\t' read -r kind ref; do
@@ -100,7 +104,7 @@ cleanup() {
 trap cleanup EXIT
 
 manifest="$workdir/fixtures.json"
-if ! "$gh_bin" api "repos/${fixtures_repository}/contents/fixtures.json?ref=${fixtures_default_branch}" --jq '.content' |
+if ! gh_run api "repos/${fixtures_repository}/contents/fixtures.json?ref=${fixtures_default_branch}" --jq '.content' |
 	tr -d '\n' | base64 -d >"$manifest"; then
 	fail "could not read fixtures.json from ${fixtures_repository}@${fixtures_default_branch}"
 fi
@@ -214,12 +218,22 @@ rewrite_pins() {
 find_run() {
 	local event="$1" sha="$2" attempt response found
 	for ((attempt = 1; attempt <= poll_attempts; attempt++)); do
-		response="$("$gh_bin" api "repos/${fixtures_repository}/actions/workflows/ci.yml/runs?event=${event}&head_sha=${sha}&per_page=20")"
-		found="$(
+		if ! response="$(gh_run api "repos/${fixtures_repository}/actions/workflows/ci.yml/runs?event=${event}&head_sha=${sha}&per_page=20")"; then
+			warn "could not list workflow runs for ${event}@${sha}"
+			return 1
+		fi
+		if ! jq -e 'type == "object" and (.workflow_runs | type == "array")' >/dev/null 2>&1 <<<"$response"; then
+			warn "GitHub returned a malformed workflow runs response for ${event}@${sha}"
+			return 1
+		fi
+		if ! found="$(
 			jq -r --arg sha "$sha" --arg event "$event" '
 				[.workflow_runs[] | select(.head_sha == $sha and .event == $event) | .id][0] // empty
 			' <<<"$response"
-		)"
+		)"; then
+			warn "could not parse the workflow runs response for ${event}@${sha}"
+			return 1
+		fi
 		if [[ -n "$found" ]]; then
 			printf '%s\n' "$found"
 			return 0
@@ -232,8 +246,18 @@ find_run() {
 wait_for_run() {
 	local run_id_value="$1" attempt response status
 	for ((attempt = 1; attempt <= poll_attempts; attempt++)); do
-		response="$("$gh_bin" api "repos/${fixtures_repository}/actions/runs/${run_id_value}")"
-		status="$(jq -r '.status // ""' <<<"$response")"
+		if ! response="$(gh_run api "repos/${fixtures_repository}/actions/runs/${run_id_value}")"; then
+			warn "could not read workflow run ${run_id_value}"
+			return 1
+		fi
+		if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$response"; then
+			warn "GitHub returned a malformed response for workflow run ${run_id_value}"
+			return 1
+		fi
+		if ! status="$(jq -r '.status // ""' <<<"$response")"; then
+			warn "could not parse workflow run ${run_id_value}"
+			return 1
+		fi
 		if [[ "$status" == "completed" ]]; then
 			printf '%s\n' "$response"
 			return 0
@@ -330,7 +354,7 @@ for id in "${fixture_ids[@]}"; do
 		note "retaining write-once E2E tag ${tag}"
 		;;
 	pr)
-		pr_json="$("$gh_bin" api --method POST "repos/${fixtures_repository}/pulls" \
+		pr_json="$(gh_run api --method POST "repos/${fixtures_repository}/pulls" \
 			-f title="test: self-test ${id} ${run_id}" \
 			-f head="$branch_ref" \
 			-f base="$fixtures_default_branch" \
@@ -345,7 +369,7 @@ for id in "${fixture_ids[@]}"; do
 		printf 'pr\t%s\n' "$pr_number" >>"$cleanup_file"
 		;;
 	dispatch)
-		dispatch_json="$("$gh_bin" api --method POST "repos/${fixtures_repository}/actions/workflows/ci.yml/dispatches" \
+		dispatch_json="$(gh_run api --method POST "repos/${fixtures_repository}/actions/workflows/ci.yml/dispatches" \
 			-f ref="$branch_ref" -F return_run_details=true)"
 		if [[ -n "$dispatch_json" ]]; then
 			run_number="$(jq -r '.workflow_run_id // empty' <<<"$dispatch_json" 2>/dev/null || true)"
@@ -379,8 +403,8 @@ for id in "${fixture_ids[@]}"; do
 		continue
 	fi
 
-	if ! "$gh_bin" api "repos/${fixtures_repository}/actions/runs/${run_number}/jobs?per_page=100" >"$workdir/jobs.json" ||
-		! "$gh_bin" api "repos/${fixtures_repository}/actions/runs/${run_number}/artifacts?per_page=100" >"$workdir/artifacts.json"; then
+	if ! gh_run api "repos/${fixtures_repository}/actions/runs/${run_number}/jobs?per_page=100" >"$workdir/jobs.json" ||
+		! gh_run api "repos/${fixtures_repository}/actions/runs/${run_number}/artifacts?per_page=100" >"$workdir/artifacts.json"; then
 		warn "could not read jobs or artifacts for ${id} run ${run_number}"
 		failed=1
 		"$git_bin" -C "$clone" worktree remove --force "$worktree" >/dev/null 2>&1 || true

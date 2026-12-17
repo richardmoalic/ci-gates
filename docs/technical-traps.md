@@ -406,5 +406,18 @@ gate verdicts; never weaken a gate to work around a trap.
   `negative-lock`/`negative-pin` fixtures, and treat dry-run/`act` output as a
   plan or smoke test only, never as live evidence.
 
+## 39. Reusable workflow prefixes change GitHub job names
+
+- **Symptom:** the self-test harness reports a missing consumer verification
+  job even though `consumer-verify.yml` ran and passed, or misses an unexpected
+  verification run.
+- **Cause:** GitHub prefixes jobs from called workflows with the caller job
+  name. A fixture job named `verify` calling `consumer-verify.yml`'s `verify`
+  job reports `verify / verify`, while pipeline stages report `ci / <stage>`
+  or `ci / <stage> / <stage>`.
+- **Fix:** match consumer verification as exact `verify` or names starting with
+  `verify / `, without matching the in-run `ci / verify / verify` stage. Keep
+  assertion tests on realistic prefixed job names.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014, 0015.

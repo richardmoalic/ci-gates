@@ -217,6 +217,10 @@ if [[ "$url" == *"/contents/fixtures.json"* ]]; then
 fi
 
 if [[ "$url" == *"/actions/workflows/ci.yml/runs?"* ]]; then
+	if [[ "${FAKE_GH_FAIL_RUN_LOOKUP:-false}" == "true" ]]; then
+		printf 'simulated GitHub API outage\n' >&2
+		exit 1
+	fi
 	jq -n --argjson id "$run_number" --arg sha "$head_sha" --arg event "$event" \
 		'{workflow_runs: [{id: $id, head_sha: $sha, event: $event}]}'
 	exit 0
@@ -401,6 +405,22 @@ SH
 	grep -qx 'lock-state=dirty' "$fake_dir/mise.lock"
 	grep -Fq 'api --method PATCH repos/richardmoalic/ci-gates-fixtures/pulls/42 -f state=closed' "$fake_dir/gh.log"
 	grep -Fq '| `negative-lock` | `pr` |' "$BATS_TEST_TMPDIR/summary.md"
+}
+
+@test "reports workflow-run lookup failures and cleans up the ephemeral branch and PR" {
+	run env "${common_env[@]}" \
+		SELF_TEST_FIXTURES=app \
+		FAKE_FIXTURE=app \
+		FAKE_EVENT=pull_request \
+		FAKE_GH_FAIL_RUN_LOOKUP=true \
+		bash "$REPO_ROOT/scripts/self-test.sh"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"could not list workflow runs for pull_request@"* ]]
+	[[ "$output" == *"self-test: one or more fixture self-tests failed"* ]]
+	grep -Fq 'api --method PATCH repos/richardmoalic/ci-gates-fixtures/pulls/42 -f state=closed' "$fake_dir/gh.log"
+	run git --git-dir="$remote" show-ref --verify --quiet refs/heads/e2e/testrun/app
+	[ "$status" -ne 0 ]
 }
 
 @test "reports assertion failures and still closes the PR and deletes the branch" {

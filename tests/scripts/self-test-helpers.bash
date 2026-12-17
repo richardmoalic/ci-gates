@@ -179,7 +179,7 @@ write_self_test_jobs() {
 		conclusion="${entry#*=}"
 		case "$stage" in
 		consumer-verify)
-			name="verify"
+			name="verify / verify"
 			;;
 		publish)
 			if [[ "$conclusion" == "skipped" ]]; then
