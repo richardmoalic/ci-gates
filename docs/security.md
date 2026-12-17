@@ -62,7 +62,8 @@ Release jobs verify tool-download provenance where the distribution supports it.
 
 ### 3.4 Secret scanning
 
-- Pushes: scan full history and fail immediately on a finding.
+- Pushes: scan the pushed branch's full history and fail immediately on a
+  finding.
 - Pull requests: scan the commit range under review.
 - A finding is a blocking failure; there is no warn-only mode.
 

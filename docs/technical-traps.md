@@ -434,5 +434,18 @@ gate verdicts; never weaken a gate to work around a trap.
   `scripts/release-platform.sh`, `docs/release.md`, and
   `tests/scripts/release-platform.bats`.
 
+## 41. Bare gitleaks history scans every ref
+
+- **Symptom:** a deliberate synthetic secret on one fixture branch makes
+  `secret-scan` fail on unrelated fixture branches and protected tags in the
+  same repository.
+- **Cause:** `actions/checkout` with `fetch-depth: 0` fetches every branch, and
+  `gitleaks git` without `--log-opts` walks all refs in the clone, not just the
+  checked-out commit's history.
+- **Fix:** scope bare full-history scans to the checked-out commit with
+  `--log-opts=HEAD`; keep explicit `BASE_SHA..HEAD_SHA` for pull requests and
+  `--staged` for local hooks. Each branch's own push/PR still scans its history
+  and fails on its own secret.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014, 0015.

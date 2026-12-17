@@ -217,8 +217,8 @@ The entry pipelines currently:
 - `quality`: validates the required tasks, lockfile, action/image pins, remote
   execution, and commit messages; generates the tool manifest; and runs
   `ci:lint` when the consumer defines it.
-- `secret-scan`: scans full history on pushes and the PR commit range on pull
-  requests.
+- `secret-scan`: scans the checked-out branch's full history on pushes and the
+  PR commit range on pull requests.
 - `build`: always runs `ci:build` and `ci:test` in a contents-read job. When
   `image_name` is set, a separate `packages: write` job in `image.yml` builds
   the Dockerfile, pushes `ghcr.io/<owner>/<image_name>:sha-<short>`, and outputs
