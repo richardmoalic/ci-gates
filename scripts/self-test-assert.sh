@@ -101,7 +101,17 @@ done
 
 expected_consumer_verify="$(jq -r '.expected_consumer_verify // ""' <<<"$fixture")"
 consumer_verify_conclusions="$(
-	jq -r '[.[] | select((.name // "") == "verify") | (.conclusion // "")] | .[]' <<<"$jobs"
+	jq -r '
+		[
+			.[]
+			| select(
+				(.name // "") == "verify"
+				or ((.name // "") | startswith("verify /"))
+			)
+			| (.conclusion // "")
+		]
+		| .[]
+	' <<<"$jobs"
 )"
 consumer_verify_count=0
 while IFS= read -r conclusion; do

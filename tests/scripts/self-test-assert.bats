@@ -73,6 +73,24 @@ assert_fixture() {
 	[[ "$output" == *"self-test-assert: negative-consumer-verify OK"* ]]
 }
 
+@test "accepts an unprefixed consumer verification job name" {
+	write_self_test_run "$run_json" completed success push
+	write_self_test_jobs "$jobs_json" \
+		quality=success secret-scan=success build=success image=success \
+		scan=success attest=success verify=success publish=success \
+		consumer-verify=success
+	jq '.jobs |= map(if .name == "verify / verify" then .name = "verify" else . end)' \
+		"$jobs_json" >"$jobs_json.tmp"
+	mv "$jobs_json.tmp" "$jobs_json"
+	write_self_test_artifacts "$artifacts_json" \
+		scan-results attest-results verify-results publish-results consumer-verify-results
+
+	assert_fixture single-image
+
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"self-test-assert: single-image OK"* ]]
+}
+
 @test "rejects a missing required stage job" {
 	write_self_test_run "$run_json" completed success
 	write_self_test_jobs "$jobs_json" quality=success secret-scan=success scan=success
