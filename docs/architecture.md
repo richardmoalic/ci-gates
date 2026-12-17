@@ -152,7 +152,7 @@ and runs no consumer tasks.
   consumer-verify.yml   # implemented: independent consumer verification
   ci.yml                # implemented: platform self-CI quality
   codeql.yml            # implemented: platform CodeQL
-  self-test.yml         # planned: fixture E2E and negative gates
+  self-test.yml         # implemented: fixture E2E on trusted PRs and release tags
   release-please.yml    # optional platform-only release automation
 .github/actions/setup/action.yml  # optional composite: locked mise install
 mise/ci.toml            # implemented: baseline tool manifest
@@ -170,6 +170,8 @@ scripts/
   verify.sh             # implemented: pin keyless identity, verify signature and SLSA statement
   publish.sh            # implemented: protected-tag digest promotion without rebuild
   run-manifest.sh       # implemented: write ci-tools.json
+  self-test.sh          # implemented: fixture self-test orchestrator
+  self-test-assert.sh   # implemented: exact fixture assertion gate
 docs/
   architecture.md       # this document
   onboarding.md         # consumer contract and onboarding
@@ -180,8 +182,22 @@ docs/
 ```
 
 `ci.yml` is the platform's own quality workflow, not the consumer
-`pipeline.yml`. `self-test.yml` will exercise fixture consumers and negative
-gates separately from the quality workflow.
+`pipeline.yml`. `self-test.yml` runs on trusted same-repository pull requests,
+`v*` release tags, and manual dispatch; fork PR jobs are skipped, and a missing
+`CI_GATES_FIXTURES_TOKEN` emits a notice and skips live execution instead of
+reporting a live pass. It starts from `permissions: {}` and grants the fixture
+job only `contents: read`, with the fixture credential exposed only to the
+credential check and live self-test steps. `scripts/self-test.sh` reads
+schema-v2 `fixtures.json` from the public `ci-gates-fixtures` repository,
+selects `bootstrap`/`active` fixtures, creates ephemeral `e2e/<run-id>/<fixture>`
+branches rewritten to the candidate full SHA, commits `test: self-test <fixture>
+<run-id>`, and syncs lockfiles except for `negative-lock`/`negative-pin`.
+Publishing fixtures run on protected E2E tags, non-container fixtures use PRs
+against the fixture repository's metadata `main` branch, and other container
+fixtures use branch dispatch. `scripts/self-test-assert.sh` checks exact
+per-stage conclusions, consumer verification, artifacts, and overall result
+against the manifest; cleanup closes PRs and deletes ephemeral branches while
+retaining write-once tags.
 
 Platform scripts are not copied into consumer repositories. Reusable stage
 workflows check out the platform repository at the same commit as the called
@@ -248,7 +264,7 @@ workflow outside the platform pipeline.
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
 | `pipeline.yml`, `pipeline-noncontainer.yml`, `quality`, `secret-scan`, `build`, `scan`, `scan-noncontainer`, `attest`, `verify`, `publish` | Implemented |
 | Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
-| `self-test`, fixture consumers | Planned |
+| `self-test`, fixture consumers | Harness implemented; live execution requires `CI_GATES_FIXTURES_TOKEN` and full fixture branches (only `app` and `single-image` bootstrap fixtures currently exist) |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Planned; release-please optional |
 
@@ -265,3 +281,4 @@ workflow outside the platform pipeline.
 - ADR-0012: in-run verification and immutable digest promotion
 - ADR-0013: independent consumer verification workflow and trust policy
 - ADR-0014: fixture consumer repositories and self-test harness
+- ADR-0015: permission-profile entry workflows
