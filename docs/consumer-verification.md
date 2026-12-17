@@ -184,7 +184,8 @@ the registry, and does not run consumer tasks. It logs in to GHCR with
 `github.token` through `--password-stdin`; the token is removed from the
 environment before `cosign` runs and credentials live only in a temporary
 `DOCKER_CONFIG`. The uploaded `consumer-verify-results` artifact contains the
-verification report and summary, not credentials.
+verification report and summary, not credentials. A failed verification writes
+a failure summary so the artifact and job summary retain the failed verdict.
 
 For private GHCR packages, the consumer workflow token must be allowed to read
 packages. A fork pull request cannot receive elevated permissions; run

@@ -70,6 +70,23 @@ yq_at_repo_root() {
 	[ "$output" = '${{ secrets.CI_GATES_FIXTURES_TOKEN }}' ]
 }
 
+@test "consumer verification retains a failure summary artifact" {
+	run yq_at_repo_root .github/workflows/consumer-verify.yml \
+		'.jobs.verify.steps[] | select(.name == "Record verification failure") | .if'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"steps.verify.outcome == 'failure'"* ]]
+
+	run yq_at_repo_root .github/workflows/consumer-verify.yml \
+		'.jobs.verify.steps[] | select(.name == "Record verification failure") | .run'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"consumer-verify-output/summary.md"* ]]
+
+	run yq_at_repo_root .github/workflows/consumer-verify.yml \
+		'.jobs.verify.steps[] | select(.name == "Upload verification artifact") | .with.name'
+	[ "$status" -eq 0 ]
+	[ "$output" = "consumer-verify-results" ]
+}
+
 @test "release workflow is platform-only manual dispatch with minimal write permissions" {
 	run yq_at_repo_root .github/workflows/release.yml '.on | keys | sort | join(",")'
 	[ "$status" -eq 0 ]
