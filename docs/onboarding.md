@@ -5,7 +5,10 @@ pipelines implement `quality`, `secret-scan`, `build`, `scan`, `attest`,
 `verify`, and `publish` (`attest`, `verify`, and `publish` are container-only).
 The independent consumer verification workflow is implemented in
 [`docs/consumer-verification.md`](consumer-verification.md); live
-Sigstore/GHCR E2E remains release validation work.
+Sigstore/GHCR E2E remains release validation work. The platform fixture
+self-test harness is implemented in `.github/workflows/self-test.yml`; live
+fixture runs require the maintainer-only `CI_GATES_FIXTURES_TOKEN` secret and
+remaining fixture branches.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -375,6 +378,27 @@ YAML, or create a `CONTRACT.md` file.
 - Third-party actions are full-SHA pinned; images use immutable digests.
 - No `curl | sh` or `wget | sh` tool installation.
 
+## 10. Platform self-test (maintainers)
+
+Consumers do not configure the platform self-test. It runs only in the
+`ci-gates` repository against fixture consumers in the separate public
+`ci-gates-fixtures` repository (ADR-0014). On trusted same-repository PRs, `v*`
+release tags, and manual dispatch, `.github/workflows/self-test.yml` reads
+schema-v2 `fixtures.json`, creates ephemeral SHA-pinned branches, and runs each
+selected `bootstrap`/`active` fixture through a PR, protected E2E tag, or branch
+dispatch as appropriate. Assertions check exact per-job conclusions, consumer
+verification, and required artifacts.
+
+Live execution requires a repository secret `CI_GATES_FIXTURES_TOKEN` scoped to
+`ci-gates-fixtures` with `contents: write`, `pull_requests: write`, and
+`actions: read`. Fork PRs skip the job and rely on platform self-CI; when the
+secret is absent, a notice is emitted and live steps are skipped rather than
+claiming a live pass. Use `./bin/mise run self-test` to invoke the harness
+manually with the same environment variables; `SELF_TEST_DRY_RUN=true` only
+prints the fixture/trigger plan and is not live evidence. The harness closes
+its PRs and deletes ephemeral branches, retains write-once E2E tags for audit,
+and never weakens a gate or policy to make a fixture pass.
+
 ## Related documents
 
 - [`docs/architecture.md`](architecture.md)
@@ -388,3 +412,4 @@ YAML, or create a `CONTRACT.md` file.
 - ADR-0012: in-run verification and immutable digest promotion
 - ADR-0013: independent consumer verification workflow and trust policy
 - ADR-0014: fixture consumer repositories and self-test harness
+- ADR-0015: permission-profile entry workflows

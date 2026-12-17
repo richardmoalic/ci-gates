@@ -41,6 +41,10 @@ run = "bash scripts/remote-exec-lint.sh"
 description = "Scan git history or staged changes for secrets"
 run = "bash scripts/secret-scan.sh"
 
+[tasks.self-test]
+description = "Run live fixture consumer self-tests against ci-gates-fixtures"
+run = "bash scripts/self-test.sh"
+
 [tasks."lint:actionlint"]
 description = "Lint GitHub Actions workflows"
 run = "actionlint"

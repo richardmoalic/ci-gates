@@ -17,7 +17,8 @@ when it should.
 |---|---|---|
 | Unit | Gate scripts: `pin-lint`, `lock-check`, run-manifest generation, `secret-scan`, `commit-lint`, `build-image`, `scan`, `attest`, `verify`, `publish` | Every PR |
 | Static shell lint | `shellcheck` on tracked shell scripts discovered by shebang | Every PR |
-| Fixture E2E | Whole pipeline against fixture consumer repos | Every PR + release tag |
+| Self-test harness | Manifest selection, trigger mapping, pin rewriting, lockfile sync, cleanup, and exact run assertions using fake `gh` and local git repositories | Every PR |
+| Fixture E2E | Live pipeline against public fixture consumer branches | Trusted PRs and `v*` release tags; fork PRs skip and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live execution |
 | Negative security/policy | Inputs that must be rejected | Every PR |
 | Portability | Locked install and identical tool inventory on `linux-x64`/`linux-arm64`, clean and warm cache | Every PR (matrix) |
 | Local workflow smoke | `act` dry-run and local quality run | Developer local (optional) |
@@ -120,6 +121,20 @@ when it should.
 - Shell lint: tracked files under `bin/` and `scripts/` are discovered by
   shebang and checked with `shellcheck`; extensionless wrappers such as
   `bin/mise` are included.
+- Self-test assertions (`scripts/self-test-assert.sh`): accepts positive
+  non-container and container runs, negative failures confined to the intended
+  stage, skipped container-only stages, consumer-verification failures, and
+  required artifacts; rejects missing, wrong, or unexpected stage jobs, missing
+  or expired artifacts, unexpected or missing consumer verification, incomplete
+  runs, and fixtures absent from the manifest.
+- Self-test orchestration (`scripts/self-test.sh`): dry-run selection excludes
+  planned fixtures and rejects explicitly requested planned fixtures; trigger
+  mapping selects tags for publishing fixtures, PRs for non-container fixtures,
+  and branch dispatch for non-publishing container fixtures; integration tests
+  verify pin rewriting, commit creation, lockfile sync (skipped for
+  `negative-lock`/`negative-pin`), PR close and branch cleanup, write-once tag
+  retention, and cleanup after assertion failure using a local bare git repo and
+  fake `gh`.
 
 Use table-driven tests with positive and negative fixtures for each script. Run
 them with `./bin/mise run test:scripts`.
@@ -130,7 +145,11 @@ them with `./bin/mise run test:scripts`.
 and output wiring. Actionlint 1.7.12 predates GitHub's `$/` self reference and
 `job.workflow_*` contexts, so `.github/actionlint.yaml` carries narrow per-file
 ignores for the stage workflows and the entry workflow. Remove those ignores
-when actionlint supports the syntax.
+when actionlint supports the syntax. `tests/scripts/workflow-permissions.bats`
+also asserts that `self-test.yml` starts from empty permissions, grants the
+fixture job only `contents: read`, skips fork PRs, emits a notice and skips live
+steps when `CI_GATES_FIXTURES_TOKEN` is absent, and exposes the token only to
+the credential-check and live self-test steps.
 
 The build stage splits trust: `build.yml` only reads contents and runs
 `ci:build`/`ci:test`; the optional `image.yml` job alone gets `packages: write`.
@@ -164,9 +183,14 @@ those end to end. Fork PRs cannot receive `security-events: write` or push
 images, so SARIF stays in the run artifact and attestation/promotion are skipped
 there.
 
-Fixture consumer repositories remain the end-to-end gate. Until they land, the
-stage workflows are statically checked only; do not treat actionlint success as
-proof that a consumer pipeline ran.
+The self-test harness is implemented in `.github/workflows/self-test.yml`,
+`scripts/self-test.sh`, and `scripts/self-test-assert.sh`. It runs on trusted
+same-repository PRs, `v*` release tags, and manual dispatches; fork PRs skip the
+job, and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live
+execution. Until the fixture repository has a dispatch credential and all
+fixture branches, live execution remains partial; static validation and fake-`gh`
+integration tests do not prove GHCR accepts signatures, GitHub issues an OIDC
+token, or a tag is promoted.
 
 ## 5. Fixture consumer repos
 
@@ -195,10 +219,30 @@ Fixture execution rules:
 - Wildcard repository rulesets on the public `ci-gates-fixtures` repository
   protect both canonical and ephemeral E2E refs so `github.ref_protected` is
   `true` for `attest`, `verify`, and `publish`.
+- `self-test` reads schema-v2 `fixtures.json` from the fixture repository's
+  `main` branch and runs every `bootstrap` or `active` fixture unless
+  `SELF_TEST_FIXTURES` selects a subset; planned fixtures are skipped and
+  explicitly requesting one fails. Each ephemeral branch rewrites platform
+  workflow and baseline pins to the candidate full SHA, syncs `mise.lock` unless
+  the fixture is `negative-lock` or `negative-pin`, and commits
+  `test: self-test <fixture> <run-id>`.
+- Trigger mapping follows the manifest: fixtures whose `publish` expectation is
+  `success` run through a unique protected tag; non-container fixtures (and
+  `negative-secret`) run through a PR from the ephemeral branch to the fixture
+  repository's metadata `main` branch so `BASE_SHA..HEAD_SHA` scanning includes
+  the fixture branch changes; other container fixtures use branch dispatch.
+- The harness closes pull requests before deleting ephemeral branches even when
+  assertions fail, and retains write-once E2E tags for audit. It verifies the run
+  event and head SHA before asserting exact per-job conclusions, consumer
+  verification, required artifacts, and overall conclusion. Missing jobs,
+  skipped expected signing/promotion, expired artifacts, or unexpected stages
+  fail with explicit fixture/stage messages.
 - `self-test` asserts exact per-job conclusions and artifact presence rather than
   overall workflow failure so upstream `quality` errors cannot mask a broken
   downstream negative fixture. For `pipeline-noncontainer.yml`, container-only
   stages absent from the entry count as `skipped` in fixture manifests (ADR-0015).
+- Dry-run (`SELF_TEST_DRY_RUN=true`) and local `act` runs are planning or smoke
+  tooling only; they do not satisfy live fixture E2E or release validation.
 
 ## 6. Correctness dimensions
 
@@ -233,4 +277,5 @@ gate. Use `./bin/mise run ci:local:dry` for workflow/event validation and
 consumer verification, and platform self-release remain GitHub-only. See
 [`docs/local-workflow-testing.md`](local-workflow-testing.md) and ADR-0008.
 
-Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012, 0013, 0014.
+Related ADRs: 0001, 0002, 0005, 0006, 0008, 0009, 0010, 0011, 0012, 0013, 0014,
+0015.

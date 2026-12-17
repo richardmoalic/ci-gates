@@ -38,3 +38,34 @@ yq_at_repo_root() {
 	[ "$status" -eq 0 ]
 	[ "$output" = '$/.github/workflows/scan-noncontainer.yml' ]
 }
+
+@test "self-test workflow starts from empty permissions and grants only contents read" {
+	run yq_at_repo_root .github/workflows/self-test.yml '.permissions | length'
+	[ "$status" -eq 0 ]
+	[ "$output" = "0" ]
+
+	run yq_at_repo_root .github/workflows/self-test.yml \
+		'.jobs.fixtures.permissions | keys | sort | join(",")'
+	[ "$status" -eq 0 ]
+	[ "$output" = "contents" ]
+
+	! grep -Eq '^[[:space:]]*(packages|id-token):' .github/workflows/self-test.yml
+}
+
+@test "self-test workflow skips fork PRs and reports missing dispatch credentials" {
+	run yq_at_repo_root .github/workflows/self-test.yml '.jobs.fixtures.if'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"github.event.pull_request.head.repo.full_name == github.repository"* ]]
+
+	run yq_at_repo_root .github/workflows/self-test.yml \
+		'.jobs.fixtures.steps[] | select(.id == "credentials") | .run'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'[ -z "${FIXTURES_TOKEN:-}" ]'* ]]
+	[[ "$output" == *"skipping live fixture self-test"* ]]
+	[[ "$output" == *"enabled=false"* ]]
+
+	run yq_at_repo_root .github/workflows/self-test.yml \
+		'.jobs.fixtures.steps[] | select(.name == "Run live fixture self-test") | .env.FIXTURES_TOKEN'
+	[ "$status" -eq 0 ]
+	[ "$output" = '${{ secrets.CI_GATES_FIXTURES_TOKEN }}' ]
+}
