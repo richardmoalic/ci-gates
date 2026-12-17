@@ -419,5 +419,20 @@ gate verdicts; never weaken a gate to work around a trap.
   `verify / `, without matching the in-run `ci / verify / verify` stage. Keep
   assertion tests on realistic prefixed job names.
 
+## 40. Platform release tags with GITHUB_TOKEN do not trigger push workflows
+
+- **Symptom:** a platform release creates `v1.0.0` and `v1`, but the
+  `self-test.yml` push-tag workflow never starts; or a later changelog repeats
+  commits from previous releases.
+- **Cause:** GitHub suppresses workflows triggered by `GITHUB_TOKEN` pushes,
+  except explicit `workflow_dispatch`/`repository_dispatch`; `cog changelog`
+  without an explicit previous-tag range rescans older commits.
+- **Fix:** release workflow uses `GITHUB_TOKEN` for tag push and explicitly
+  dispatches `self-test.yml` on the new tag in a separate `actions: write` job.
+  Pass `previous_semver_tag..commit` to `cog changelog` on later releases and
+  tolerate only the pre-gate root commit on the first release. See
+  `scripts/release-platform.sh`, `docs/release.md`, and
+  `tests/scripts/release-platform.bats`.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014, 0015.

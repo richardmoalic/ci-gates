@@ -69,3 +69,52 @@ yq_at_repo_root() {
 	[ "$status" -eq 0 ]
 	[ "$output" = '${{ secrets.CI_GATES_FIXTURES_TOKEN }}' ]
 }
+
+@test "release workflow is platform-only manual dispatch with minimal write permissions" {
+	run yq_at_repo_root .github/workflows/release.yml '.on | keys | sort | join(",")'
+	[ "$status" -eq 0 ]
+	[ "$output" = "workflow_dispatch" ]
+
+	run yq_at_repo_root .github/workflows/release.yml '.permissions | length'
+	[ "$status" -eq 0 ]
+	[ "$output" = "0" ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.release.permissions | keys | sort | join(",")'
+	[ "$status" -eq 0 ]
+	[ "$output" = "contents" ]
+
+	run yq_at_repo_root .github/workflows/release.yml '.jobs.release.if'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"github.ref == 'refs/heads/main'"* ]]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.release.steps[] | select(.name == "Checkout") | .with | [.persist-credentials, .fetch-depth, .fetch-tags] | join(",")'
+	[ "$status" -eq 0 ]
+	[ "$output" = "false,0,true" ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.release.steps[] | select(.name == "Create signed platform release") | .env.RELEASE_SIGNING_KEY'
+	[ "$status" -eq 0 ]
+	[ "$output" = '${{ secrets.PLATFORM_TAG_SIGNING_KEY }}' ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.release.steps[] | select(.name == "Create signed platform release") | .run'
+	[ "$status" -eq 0 ]
+	[ "$output" = "./bin/mise exec -- bash scripts/release-platform.sh" ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.release.outputs.version_tag'
+	[ "$status" -eq 0 ]
+	[ "$output" = '${{ steps.release.outputs.version_tag }}' ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.fixture-self-test.permissions | keys | sort | join(",")'
+	[ "$status" -eq 0 ]
+	[ "$output" = "actions,contents" ]
+
+	run yq_at_repo_root .github/workflows/release.yml \
+		'.jobs.fixture-self-test.steps[] | select(.name == "Dispatch fixture self-test on the release tag") | .run'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'gh workflow run self-test.yml --repo "$GITHUB_REPOSITORY" --ref "$VERSION_TAG"'* ]]
+}

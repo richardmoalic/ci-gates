@@ -1,0 +1,63 @@
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semver version to release, without a leading v (for example 1.0.0)
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: platform-release
+  cancel-in-progress: false
+jobs:
+  release:
+    name: release
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      version_tag: ${{ steps.release.outputs.version_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Create signed platform release
+        id: release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SIGNING_KEY: ${{ secrets.PLATFORM_TAG_SIGNING_KEY }}
+          RELEASE_TOKEN: ${{ github.token }}
+          RELEASE_OUTPUT_DIR: ${{ runner.temp }}/platform-release
+        run: ./bin/mise exec -- bash scripts/release-platform.sh
+  fixture-self-test:
+    name: fixture-self-test
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install locked tools
+        run: ./bin/mise install --locked
+      - name: Dispatch fixture self-test on the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ needs.release.outputs.version_tag }}
+        run: ./bin/mise exec -- gh workflow run self-test.yml --repo "$GITHUB_REPOSITORY" --ref "$VERSION_TAG"
