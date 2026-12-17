@@ -91,6 +91,31 @@ EOF
 	[ "${args[6]}" = "--staged" ]
 }
 
+@test "scopes full-history scans to HEAD by default" {
+	fake_bin="$(make_fake_gitleaks)"
+	args_file="$BATS_TEST_TMPDIR/gitleaks-args"
+
+	run env PATH="$fake_bin:$PATH" GITLEAKS_ARGS_FILE="$args_file" \
+		bash "$REPO_ROOT/scripts/secret-scan.sh"
+
+	[ "$status" -eq 0 ]
+	mapfile -t args <"$args_file"
+	[ "${args[6]}" = "--log-opts=HEAD" ]
+}
+
+@test "does not override an explicit commit range" {
+	fake_bin="$(make_fake_gitleaks)"
+	args_file="$BATS_TEST_TMPDIR/gitleaks-args"
+
+	run env PATH="$fake_bin:$PATH" GITLEAKS_ARGS_FILE="$args_file" \
+		bash "$REPO_ROOT/scripts/secret-scan.sh" --log-opts=abc..def
+
+	[ "$status" -eq 0 ]
+	mapfile -t args <"$args_file"
+	[ "${args[6]}" = "--log-opts=abc..def" ]
+	[ "${#args[@]}" -eq 7 ]
+}
+
 @test "propagates the gitleaks exit code" {
 	fake_bin="$(make_fake_gitleaks)"
 	args_file="$BATS_TEST_TMPDIR/gitleaks-args"
