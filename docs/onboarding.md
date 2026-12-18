@@ -399,12 +399,16 @@ dispatch because write-once E2E tags cannot be reused.
 Live execution requires a repository secret `CI_GATES_FIXTURES_TOKEN` scoped to
 `ci-gates-fixtures` with `contents: write`, `pull_requests: write`,
 `actions: write`, and `workflows: write` (GitHub also requires metadata read).
-The token creates and deletes ephemeral branches and pull requests, pushes
+The token must expire within 90 days and is rotated at least every 90 days, and
+immediately on suspected exposure or scope/ownership change; create the
+replacement with the same scopes, update the secret, verify a live run, then
+revoke the old token. See [`docs/security.md`](security.md). The token creates
+and deletes ephemeral branches and pull requests, pushes
 pin-rewritten commits that modify `.github/workflows/ci.yml`, dispatches
 `workflow_dispatch` fixtures, and reads run conclusions and artifacts; it must
 not grant ruleset or repository-administration privileges. Fork PRs skip the job
-and rely on platform self-CI; when the secret is absent, a notice is emitted and
-live steps are skipped rather than claiming a live pass. Use
+and rely on platform self-CI; when the secret is absent or expired, a notice is
+emitted and live steps are skipped rather than claiming a live pass. Use
 `./bin/mise run self-test` to invoke the harness manually with the same
 environment variables; `SELF_TEST_DRY_RUN=true` only prints the fixture/trigger
 plan and is not live evidence. The harness closes its PRs and deletes ephemeral

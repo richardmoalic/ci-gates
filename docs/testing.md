@@ -201,11 +201,15 @@ The self-test harness is implemented in `.github/workflows/self-test.yml`,
 `scripts/self-test.sh`, and `scripts/self-test-assert.sh`. It runs on trusted
 same-repository PRs, `v*` release tags, and manual dispatches; fork PRs skip the
 job, and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live
-execution. All ten canonical fixture branches are active at `@v1`/`?ref=v1`
-after fixture promotion PRs #63–#72, and fixture metadata PR #73 marks them
-`active`. Live harness execution is configured and validated: PR run
-`50326032849` passed all ten fixtures at `5fb296e`, and post-release dispatch
-`50334194461` passed all ten on `v1.0.0` (`01abab3`). The initial post-release
+execution. The credential is scoped to `ci-gates-fixtures` with
+`contents: write`, `pull_requests: write`, `actions: write`, and
+`workflows: write`, plus metadata read; it expires within 90 days and is
+rotated at least every 90 days (see `docs/security.md`). All ten canonical
+fixture branches are active at `@v1`/`?ref=v1` after fixture promotion PRs
+#63–#72, and fixture metadata PR #73 marks them `active`. Live harness execution
+is configured and validated: PR run `50326032849` passed all ten fixtures at
+`5fb296e`, and post-release dispatch `50334194461` passed all ten on `v1.0.0`
+(`01abab3`). The initial post-release
 dispatch `50330926188` failed on a transient upstream `git-upload-pack` HTTP 403
 in `negative-consumer-verify`'s image job; a new dispatch was used because
 write-once E2E tags cannot be reused. Earlier manual protected-tag runs provide

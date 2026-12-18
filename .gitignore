@@ -7,3 +7,6 @@ artifacts/
 
 # per-run tool inventory
 ci-tools.json
+
+# release signing private key (public .pub and allowed signers are tracked)
+ci-gates-release-signing-key

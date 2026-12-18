@@ -103,3 +103,10 @@ and `workflows: write` in addition to `contents: write` and
 `.github/workflows/ci.yml`, which requires `workflows: write` to push. Metadata
 read is mandatory for fine-grained tokens. The credential remains limited to
 `ci-gates-fixtures` with no ruleset or administration permission.
+
+`CI_GATES_FIXTURES_TOKEN` also has a maximum 90-day lifetime and is rotated at
+least every 90 days, and immediately on suspected exposure, scope change, or
+owner/identity change. Rotation creates a replacement with the same
+least-privilege scopes, updates the repository secret, verifies a live self-test
+or release dispatch, then revokes the old token. The token is never committed,
+logged, or pasted.
