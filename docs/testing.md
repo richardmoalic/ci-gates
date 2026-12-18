@@ -201,10 +201,15 @@ The self-test harness is implemented in `.github/workflows/self-test.yml`,
 `scripts/self-test.sh`, and `scripts/self-test-assert.sh`. It runs on trusted
 same-repository PRs, `v*` release tags, and manual dispatches; fork PRs skip the
 job, and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live
-execution. Until the fixture repository has a dispatch credential and all
-fixture branches, live execution remains partial; static validation and fake-`gh`
-integration tests do not prove GHCR accepts signatures, GitHub issues an OIDC
-token, or a tag is promoted.
+execution. All ten canonical bootstrap fixture branches now exist and pin
+`ci-gates` commit `bb3bdef4`; the dispatch credential is still unconfigured, so
+the live harness path has not run. Manual live validation has covered every
+branch at its expected gate, plus protected-tag runs for `positive-vex`
+(quality through publish, all artifacts) and `negative-consumer-verify`
+(pipeline succeeds through publish; independent `verify` fails and retains
+`consumer-verify-results`). Static validation and fake-`gh` integration tests
+still do not replace a harness pass or prove GHCR accepts signatures, GitHub
+issues an OIDC token, or a tag is promoted.
 
 Platform self-release is implemented separately in
 `.github/workflows/release.yml` and `scripts/release-platform.sh`; it is never
@@ -237,9 +242,11 @@ one complete consumer root per branch (ADR-0014).
 
 Fixture execution rules:
 
-- Canonical fixture branches pin `@v1`; the `self-test` harness tests unmerged
-  `ci-gates` commits by pushing ephemeral SHA-pinned branches (`@<ci-gates-sha>`
-  with Conventional Commits) and unique protected E2E tags (`single-image-e2e-*`).
+- Canonical fixture branches pin `@v1` after platform release; before `v1` they
+  are SHA-pinned bootstrap roots (fixture ADR-0005). The `self-test` harness
+  tests unmerged `ci-gates` commits by pushing ephemeral SHA-pinned branches
+  (`@<ci-gates-sha>` with Conventional Commits) and unique protected E2E tags
+  (`single-image-e2e-*`).
 - Wildcard repository rulesets on the public `ci-gates-fixtures` repository
   protect both canonical and ephemeral E2E refs so `github.ref_protected` is
   `true` for `attest`, `verify`, and `publish`.

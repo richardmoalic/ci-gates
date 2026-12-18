@@ -48,7 +48,7 @@ write scopes.
 | Stage | Responsibility |
 |---|---|
 | `quality` | commit hygiene, lint, pin-lint, lock-check, contract check |
-| `secret-scan` | full-history scan; fail fast |
+| `secret-scan` | full-history scan of the checked-out branch (`HEAD`) or explicit PR commit range; fail fast |
 | `build` | consumer `ci:build` / `ci:test`; optional container produces `sha-<short>` |
 | `scan` | SPDX + CycloneDX SBOM, vulnerability + VEX gate, SARIF |
 | `attest` | sign the digest and create provenance on protected refs |
@@ -273,7 +273,7 @@ workflow outside the platform pipeline.
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
 | `pipeline.yml`, `pipeline-noncontainer.yml`, `quality`, `secret-scan`, `build`, `scan`, `scan-noncontainer`, `attest`, `verify`, `publish` | Implemented |
 | Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
-| `self-test`, fixture consumers | Harness implemented; live execution requires `CI_GATES_FIXTURES_TOKEN` and full fixture branches (only `app` and `single-image` bootstrap fixtures currently exist) |
+| `self-test`, fixture consumers | Harness implemented; all ten canonical bootstrap fixture branches are live in `ci-gates-fixtures` pinned to `bb3bdef4` (fixture ADR-0005/0006). Live harness execution remains skipped until `CI_GATES_FIXTURES_TOKEN` is configured; manual protected-tag validation passed for `positive-vex` (quality through publish) and `negative-consumer-verify` (pipeline passes, independent `verify` fails with `consumer-verify-results`) |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Implemented; requires `PLATFORM_TAG_SIGNING_KEY` (tag signing) and `CI_GATES_FIXTURES_TOKEN` for live post-release fixture E2E; no `v1.0.0` tag yet |
 
