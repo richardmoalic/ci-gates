@@ -46,13 +46,32 @@ tags. Live fixture execution also needs `CI_GATES_FIXTURES_TOKEN`; when it is
 absent, the dispatched self-test emits a notice and skips live steps rather
 than reporting a live pass.
 
+The public verification key and allowed-signers trust anchor are committed at
+`docs/ci-gates-release-signing-key.pub` and
+`docs/ci-gates-release-allowed-signers` (fingerprint
+`ED25519 SHA256:0uYBQ8f3A4r/I6exaq/11jxsxKuJASNkHsKx4N8te2M`). Never commit the
+private key; `.gitignore` excludes the
+`ci-gates-release-signing-key` private-key filename. To rotate the release key,
+add the new public key and allowed-signers entry in a reviewed PR while
+retaining old public keys and fingerprints so historical tags remain
+verifiable.
+
+`CI_GATES_FIXTURES_TOKEN` is scoped only to `richardmoalic/ci-gates-fixtures`
+with `contents: write`, `pull_requests: write`, `actions: write`, and
+`workflows: write`, plus metadata read. It must expire within 90 days and is
+rotated at least every 90 days, and immediately on suspected exposure or
+scope/ownership change; see [`docs/security.md`](security.md).
+
 ## Verify a release
 
 ```bash
 git fetch --tags origin
-printf 'ci-gates-release %s\n' "$PUBLIC_KEY" > allowed_signers
-git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=allowed_signers tag -v v1.0.0
-git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=allowed_signers tag -v v1
+git -c gpg.format=ssh \
+  -c gpg.ssh.allowedSignersFile="$PWD/docs/ci-gates-release-allowed-signers" \
+  tag -v v1.0.0
+git -c gpg.format=ssh \
+  -c gpg.ssh.allowedSignersFile="$PWD/docs/ci-gates-release-allowed-signers" \
+  tag -v v1
 gh release view v1.0.0 --repo richardmoalic/ci-gates
 gh run list --repo richardmoalic/ci-gates --workflow self-test.yml --event workflow_dispatch
 ```

@@ -194,9 +194,13 @@ docs/
 `pipeline.yml`. `self-test.yml` runs on trusted same-repository pull requests,
 `v*` release tags, and manual dispatch; fork PR jobs are skipped, and a missing
 `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live execution instead of
-reporting a live pass. It starts from `permissions: {}` and grants the fixture
-job only `contents: read`, with the fixture credential exposed only to the
-credential check and live self-test steps. `scripts/self-test.sh` reads
+reporting a live pass. The credential is limited to `ci-gates-fixtures` with
+`contents: write`, `pull_requests: write`, `actions: write`, and
+`workflows: write`, plus metadata read; it expires within 90 days and is
+rotated at least every 90 days (see `docs/security.md`). It starts from
+`permissions: {}` and grants the fixture job only `contents: read`, with the
+fixture credential exposed only to the credential check and live self-test
+steps. `scripts/self-test.sh` reads
 schema-v2 `fixtures.json` from the public `ci-gates-fixtures` repository,
 selects `bootstrap`/`active` fixtures, creates ephemeral `e2e/<run-id>/<fixture>`
 branches rewritten to the candidate full SHA, commits `test: self-test <fixture>

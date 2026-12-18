@@ -183,6 +183,30 @@ statements are recorded in the job summary so they are auditable.
   workflow explicitly dispatches `self-test.yml` on the new tag. This dispatch
   is not evidence that the fixture run passed; inspect the separate run.
 
+### 3.10 Self-test fixture credential
+
+- `CI_GATES_FIXTURES_TOKEN` is scoped only to
+  `richardmoalic/ci-gates-fixtures`; it must not grant ruleset or
+  repository-administration privileges.
+- Required fine-grained permissions are `contents: write`,
+  `pull_requests: write`, `actions: write`, and `workflows: write`, plus
+  GitHub's mandatory metadata read. `contents: write` covers ephemeral branch
+  and tag operations; `pull_requests: write` covers PR-triggered fixture
+  checks; `actions: write` covers run dispatch and observation; and
+  `workflows: write` covers ephemeral commits that rewrite
+  `.github/workflows/ci.yml`.
+- **90-day lifetime policy:** the token expires no later than 90 days after
+  issue and is rotated at least every 90 days. Rotate immediately if exposure
+  is suspected, the repository scope changes, or the owner/identity changes.
+- Rotation procedure: create the replacement with exactly the scopes above and
+  a lifetime of at most 90 days, update the repository secret
+  `CI_GATES_FIXTURES_TOKEN`, verify a live self-test or release dispatch
+  succeeds, then revoke the old token. Never commit, log, or paste the token;
+  store it only in GitHub Actions secrets.
+- Fork PRs cannot access the token; when it is absent or expired, the
+  self-test emits a notice and skips live execution instead of reporting a
+  live pass.
+
 ## 4. Verification and response
 
 - Consumers verify independently through `consumer-verify.yml` and their own
@@ -194,7 +218,7 @@ statements are recorded in the job summary so they are auditable.
 
 | Requirement | Where enforced |
 |---|---|
-| NFR-1, NFR-4 (least privilege, no persisted credentials) | Workflow scaffolding, review checklist |
+| NFR-1, NFR-4 (least privilege, no persisted credentials) | Workflow scaffolding, review checklist, and self-test token scope/90-day rotation policy (§3.10) |
 | NFR-2, NFR-3 (SHA-pinned actions, digest images) | `pin-lint` gate |
 | FR PL-2 (secret scan) | `secret-scan` stage |
 | FR PL-4, PL-5 (SBOM, vuln/VEX gate, SARIF) | `scan` stage |

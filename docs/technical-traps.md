@@ -399,10 +399,10 @@ gate verdicts; never weaken a gate to work around a trap.
   PRs/branches; deleting/reusing E2E tags also masks write-once failures.
 - **Fix:** run `.github/workflows/self-test.yml` from `permissions: {}` with
   only `contents: read` on the fixture job; skip fork PR jobs; emit a notice and
-  skip live steps when `CI_GATES_FIXTURES_TOKEN` is absent; target PRs at the
-  fixture repository's metadata `main` branch; verify run event/head SHA and
-  exact manifest assertions; close PRs before deleting ephemeral branches; and
-  retain unique `<fixture>-e2e-<run-id>` tags. Do not regenerate lockfiles for
+  skip live steps when `CI_GATES_FIXTURES_TOKEN` is absent or expired; target PRs
+  at the fixture repository's metadata `main` branch; verify run event/head SHA
+  and exact manifest assertions; close PRs before deleting ephemeral branches;
+  and retain unique `<fixture>-e2e-<run-id>` tags. Do not regenerate lockfiles for
   `negative-lock`/`negative-pin` fixtures, and treat dry-run/`act` output as a
   plan or smoke test only, never as live evidence.
 
