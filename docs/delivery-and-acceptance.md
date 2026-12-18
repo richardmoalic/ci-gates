@@ -16,7 +16,7 @@ Supporting detail moved out of `docs/PRD.md`. The PRD states **what** and **why*
 - [ ] All Must requirements across Scopes 1–6 implemented and linked to their scope specs.
 - [ ] Self-test suite (incl. negative security/policy fixtures) passes on PRs and release tags.
 - [ ] Lockfile sync, pin-lint, least-privilege IAM, and vulnerability gates enforced on `ci-gates` itself.
-- [ ] End-to-end digest promotion by the consumer pipeline and external consumer verification validated on a live tag.
+- [x] End-to-end digest promotion by the consumer pipeline and external consumer verification validated on a live tag (`single-image-e2e-20261218-001`, run `50190151125`).
 - [ ] Platform self-release produces signed `v1.0.0` and `@v1` tags without coupling to the consumer pipeline.
 - [ ] Pilot adoption on at least one non-container app repo and one container repo.
 - [ ] Onboarding guide validated by an engineer outside Platform Engineering within 30 minutes.

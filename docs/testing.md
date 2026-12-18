@@ -204,12 +204,14 @@ job, and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live
 execution. All ten canonical bootstrap fixture branches now exist and pin
 `ci-gates` commit `bb3bdef4`; the dispatch credential is still unconfigured, so
 the live harness path has not run. Manual live validation has covered every
-branch at its expected gate, plus protected-tag runs for `positive-vex`
-(quality through publish, all artifacts) and `negative-consumer-verify`
-(pipeline succeeds through publish; independent `verify` fails and retains
-`consumer-verify-results`). Static validation and fake-`gh` integration tests
-still do not replace a harness pass or prove GHCR accepts signatures, GitHub
-issues an OIDC token, or a tag is promoted.
+branch at its expected gate, plus protected-tag runs for `single-image`
+(quality through publish plus independent `verify`, all five artifacts; run
+`50190151125`), `positive-vex` (quality through publish, all artifacts), and
+`negative-consumer-verify` (pipeline succeeds through publish; independent
+`verify` fails and retains `consumer-verify-results`). These manual runs prove
+GHCR accepts signatures, GitHub issues OIDC tokens, and tags are promoted, but
+they are not a harness pass; static validation and fake-`gh` tests still cannot
+replace a live `self-test` execution.
 
 Platform self-release is implemented separately in
 `.github/workflows/release.yml` and `scripts/release-platform.sh`; it is never
