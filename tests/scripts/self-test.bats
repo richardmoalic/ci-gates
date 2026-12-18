@@ -45,7 +45,8 @@ setup() {
 	git -C "$seed" config user.email "fixture@example.invalid"
 	git -C "$seed" config user.name "fixture"
 	printf '# Fixture metadata\n' >"$seed/README.md"
-	git -C "$seed" add README.md
+	printf 'metadata only\n' >"$seed/METADATA.md"
+	git -C "$seed" add README.md METADATA.md
 	git -C "$seed" commit --quiet -m "docs: fixture metadata"
 
 	write_fixture_branch app pipeline-noncontainer.yml
@@ -79,6 +80,7 @@ write_fixture_branch() {
 	local consumer_verify="${3:-false}"
 
 	git -C "$seed" switch --quiet -c "$branch" main
+	rm -f "$seed/METADATA.md"
 	mkdir -p "$seed/.github/workflows" "$seed/bin"
 
 	cat >"$seed/.github/workflows/ci.yml" <<YAML
@@ -173,6 +175,16 @@ capture_ref() {
 		mv "$tmp" "$dir/mise.lock"
 	else
 		rm -f "$tmp"
+	fi
+	if git --git-dir="$remote" rev-parse --verify --quiet "${ref}^" >"$dir/commit-parent.txt" 2>/dev/null; then
+		:
+	else
+		rm -f "$dir/commit-parent.txt"
+	fi
+	if git --git-dir="$remote" ls-tree -r --name-only "$ref" >"$dir/tree-files.txt" 2>/dev/null; then
+		:
+	else
+		rm -f "$dir/tree-files.txt"
 	fi
 	git --git-dir="$remote" log -1 --format=%s "$ref" >"$dir/commit-subject.txt" 2>/dev/null || true
 }
@@ -328,6 +340,27 @@ SH
 	[ "$status" -ne 0 ]
 	grep -Fq '| `app` | `pr` |' "$BATS_TEST_TMPDIR/summary.md"
 	grep -Fq '| pass |' "$BATS_TEST_TMPDIR/summary.md"
+}
+
+@test "bases pull-request fixtures on metadata main while overlaying the fixture root" {
+	run env "${common_env[@]}" \
+		SELF_TEST_FIXTURES=app \
+		FAKE_FIXTURE=app \
+		FAKE_EVENT=pull_request \
+		bash "$REPO_ROOT/scripts/self-test.sh"
+
+	[ "$status" -eq 0 ]
+
+	main_sha="$(git --git-dir="$remote" rev-parse refs/heads/main)"
+	app_sha="$(git --git-dir="$remote" rev-parse refs/heads/app)"
+	parent_sha="$(cat "$fake_dir/commit-parent.txt")"
+
+	[ "$parent_sha" = "$main_sha" ]
+	[ "$parent_sha" != "$app_sha" ]
+	grep -Fxq 'METADATA.md' "$fake_dir/tree-files.txt"
+	grep -Fxq 'mise.toml' "$fake_dir/tree-files.txt"
+	grep -Fq ".github/workflows/pipeline-noncontainer.yml@${candidate_sha}" "$fake_dir/workflow.yml"
+	grep -Fq 'base=main' "$fake_dir/gh.log"
 }
 
 @test "runs single-image through a protected E2E tag and retains the write-once tag" {

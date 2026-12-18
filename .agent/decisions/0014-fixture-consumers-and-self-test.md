@@ -82,11 +82,24 @@ assertions prevent false positives when an upstream gate breaks.
 - `ci-gates-fixtures` must be public (or hosted on a plan supporting rulesets on
   private repos) so `github.ref_protected` works for `attest`, `verify`, and
   `publish`.
-- `self-test` requires a narrowly scoped credential (`contents: write`,
-  `pull_requests: write`, `actions: read` on `ci-gates-fixtures` only); fork
-  PRs to `ci-gates` skip remote fixture dispatch and remain gated by `ci.yml`.
+- `self-test` requires a narrowly scoped credential on
+  `ci-gates-fixtures` only with `contents: write`, `pull_requests: write`,
+  `actions: write` (dispatch and run observation), and `workflows: write`
+  (ephemeral commits rewrite `.github/workflows/ci.yml`), plus metadata read;
+  it must not grant ruleset or repository-administration privileges. Fork PRs
+  to `ci-gates` skip remote fixture dispatch and remain gated by `ci.yml`.
 - `negative-secret` must use a synthetic pattern flagged by `gitleaks` without
   being blocked on `git push` by GitHub Push Protection (or push protection must
   be configured for the fixture repository).
 - `multi-image` remains a documented planned increment until matrix-safe
   artifact names and multi-target outputs are implemented.
+
+## Amendment (2026-12-18)
+
+The self-test credential scope above is corrected to require `actions: write`
+and `workflows: write` in addition to `contents: write` and
+`pull_requests: write`. The harness lists and dispatches Actions runs
+(`actions: write` includes read), and its ephemeral branch commits rewrite
+`.github/workflows/ci.yml`, which requires `workflows: write` to push. Metadata
+read is mandatory for fine-grained tokens. The credential remains limited to
+`ci-gates-fixtures` with no ruleset or administration permission.
