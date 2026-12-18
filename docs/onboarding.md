@@ -6,9 +6,9 @@ pipelines implement `quality`, `secret-scan`, `build`, `scan`, `attest`,
 The independent consumer verification workflow is implemented in
 [`docs/consumer-verification.md`](consumer-verification.md); live
 Sigstore/GHCR E2E remains release validation work. The platform fixture
-self-test harness is implemented in `.github/workflows/self-test.yml`; live
-fixture runs require the maintainer-only `CI_GATES_FIXTURES_TOKEN` secret and
-remaining fixture branches.
+self-test harness is implemented in `.github/workflows/self-test.yml`; all ten
+canonical bootstrap fixture branches exist, and live fixture runs still require
+the maintainer-only `CI_GATES_FIXTURES_TOKEN` secret.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
