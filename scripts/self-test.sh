@@ -291,14 +291,28 @@ for id in "${fixture_ids[@]}"; do
 		failed=1
 		continue
 	fi
-	if ! "$git_bin" -C "$clone" worktree add --quiet -B "$local_branch" "$worktree" "origin/${branch}"; then
+	if [[ "$trigger" == "pr" ]]; then
+		# Pull-request runs use the merge commit of head into base. Branching
+		# from the canonical fixture branch conflicts with metadata main (both
+		# own .github/workflows/ci.yml), which suppresses pull_request runs.
+		# Base the ephemeral branch on metadata main, then replace its tree with
+		# the fixture root so the PR is mergeable and exercises fixture changes.
+		worktree_base="origin/${fixtures_default_branch}"
+	else
+		worktree_base="origin/${branch}"
+	fi
+	if ! "$git_bin" -C "$clone" worktree add --quiet -B "$local_branch" "$worktree" "$worktree_base"; then
 		warn "could not create worktree for fixture ${id}"
 		failed=1
 		continue
 	fi
+	fixture_sha="$("$git_bin" -C "$clone" rev-parse "origin/${branch}")"
 
 	if ! (
 		cd "$worktree"
+		if [[ "$trigger" == "pr" ]]; then
+			"$git_bin" read-tree --reset -u "$fixture_sha"
+		fi
 		rewrite_pins "$worktree"
 		if [[ "$skip_lock_sync" != "true" && "$id" != "negative-lock" && "$id" != "negative-pin" ]]; then
 			if ! ./bin/mise lock --check >/dev/null 2>&1; then

@@ -447,5 +447,21 @@ gate verdicts; never weaken a gate to work around a trap.
   `--staged` for local hooks. Each branch's own push/PR still scans its history
   and fails on its own secret.
 
+## 42. Pull-request fixture branches conflict with metadata `main`
+
+- **Symptom:** the self-test creates a PR for `app` or another non-container
+  fixture, but GitHub shows no `pull_request` run or leaves the PR
+  `CONFLICTING`.
+- **Cause:** the ephemeral branch was based on the canonical fixture branch,
+  which diverged from metadata `main`; both branches own
+  `.github/workflows/ci.yml` with different contents, so the PR cannot merge.
+  GitHub suppresses `pull_request` workflow runs while the PR has a merge
+  conflict.
+- **Fix:** base PR-triggered ephemeral branches on metadata `main`, replace the
+  worktree/index with the fixture tree using `git read-tree --reset -u`, apply
+  the candidate pin rewrites, and commit once. The PR is conflict-free and the
+  merge-ref workflow sees the fixture root; do not use
+  `pull_request_target` or weaken protection to force a run.
+
 Related ADRs: 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012,
 0013, 0014, 0015.
