@@ -272,8 +272,8 @@ workflow outside the platform pipeline.
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
 | `pipeline.yml`, `pipeline-noncontainer.yml`, `quality`, `secret-scan`, `build`, `scan`, `scan-noncontainer`, `attest`, `verify`, `publish` | Implemented |
-| Consumer verification workflow and trust-policy guide | Implemented; live E2E pending |
-| `self-test`, fixture consumers | Harness implemented; all ten canonical bootstrap fixture branches are live in `ci-gates-fixtures` pinned to `bb3bdef4` (fixture ADR-0005/0006). Live harness execution remains skipped until `CI_GATES_FIXTURES_TOKEN` is configured; manual protected-tag validation passed for `positive-vex` (quality through publish) and `negative-consumer-verify` (pipeline passes, independent `verify` fails with `consumer-verify-results`) |
+| Consumer verification workflow and trust-policy guide | Implemented; live protected-tag E2E passed on `single-image` run `50190151125` (all pipeline stages plus independent `verify`, five artifacts including `consumer-verify-results`) |
+| `self-test`, fixture consumers | Harness implemented; all ten canonical bootstrap fixture branches are live in `ci-gates-fixtures` pinned to `bb3bdef4` (fixture ADR-0005/0006). Live harness execution remains skipped until `CI_GATES_FIXTURES_TOKEN` is configured; manual protected-tag validation passed for `single-image` (all stages and independent `verify`; run `50190151125`), `positive-vex` (quality through publish), and `negative-consumer-verify` (pipeline passes, independent `verify` fails with `consumer-verify-results`) |
 | Consumer onboarding/contract | Documented; contract check implemented |
 | Platform self-release workflow | Implemented; requires `PLATFORM_TAG_SIGNING_KEY` (tag signing) and `CI_GATES_FIXTURES_TOKEN` for live post-release fixture E2E; no `v1.0.0` tag yet |
 
