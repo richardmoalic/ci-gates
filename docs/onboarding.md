@@ -1,14 +1,16 @@
 # Consumer Onboarding & Contract
 
-Status: **Draft for v1.0.0**. The task contract is accepted. The entry
-pipelines implement `quality`, `secret-scan`, `build`, `scan`, `attest`,
-`verify`, and `publish` (`attest`, `verify`, and `publish` are container-only).
-The independent consumer verification workflow is implemented in
-[`docs/consumer-verification.md`](consumer-verification.md); live
-Sigstore/GHCR E2E remains release validation work. The platform fixture
-self-test harness is implemented in `.github/workflows/self-test.yml`; all ten
-canonical bootstrap fixture branches exist, and live fixture runs still require
-the maintainer-only `CI_GATES_FIXTURES_TOKEN` secret.
+Status: **v1.0.0 released**. The task contract is accepted. The entry pipelines
+implement `quality`, `secret-scan`, `build`, `scan`, `attest`, `verify`, and
+`publish` (`attest`, `verify`, and `publish` are container-only). The independent
+consumer verification workflow is implemented in
+[`docs/consumer-verification.md`](consumer-verification.md) and validated on
+`single-image` run `50190151125`. The platform fixture self-test harness is
+implemented in `.github/workflows/self-test.yml` and live-validated: all ten
+canonical fixture branches are active at `@v1`/`?ref=v1`, PR and post-release
+runs passed all ten fixtures, and `CI_GATES_FIXTURES_TOKEN` is configured only
+in the platform repository. External maintainer onboarding validation remains
+follow-up work.
 
 This document replaces the former standalone `CONTRACT.md` concept. The contract
 is still public API: it is documented here and validated early by the platform.
@@ -387,7 +389,12 @@ release tags, and manual dispatch, `.github/workflows/self-test.yml` reads
 schema-v2 `fixtures.json`, creates ephemeral SHA-pinned branches, and runs each
 selected `bootstrap`/`active` fixture through a PR, protected E2E tag, or branch
 dispatch as appropriate. Assertions check exact per-job conclusions, consumer
-verification, and required artifacts.
+verification, and required artifacts. All ten canonical fixture branches are
+currently `active`. Live harness evidence includes PR run `50326032849` at
+`5fb296e` and post-release dispatch `50334194461` on `v1.0.0` (`01abab3`), both
+passing all ten fixtures; the initial post-release dispatch `50330926188` failed
+on a transient upstream `git-upload-pack` HTTP 403 and was replaced by a fresh
+dispatch because write-once E2E tags cannot be reused.
 
 Live execution requires a repository secret `CI_GATES_FIXTURES_TOKEN` scoped to
 `ci-gates-fixtures` with `contents: write`, `pull_requests: write`,

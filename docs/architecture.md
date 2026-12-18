@@ -275,10 +275,10 @@ workflow outside the platform pipeline.
 | CodeQL, Renovate, local `act` testing | Implemented |
 | `pin-lint`, remote-exec lint, contract check, run manifest, secret scan, commit lint, image build, scan | Implemented |
 | `pipeline.yml`, `pipeline-noncontainer.yml`, `quality`, `secret-scan`, `build`, `scan`, `scan-noncontainer`, `attest`, `verify`, `publish` | Implemented |
-| Consumer verification workflow and trust-policy guide | Implemented; live protected-tag E2E passed on `single-image` run `50190151125` (all pipeline stages plus independent `verify`, five artifacts including `consumer-verify-results`) |
-| `self-test`, fixture consumers | Harness implemented; all ten canonical bootstrap fixture branches are live in `ci-gates-fixtures` pinned to `bb3bdef4` (fixture ADR-0005/0006). Live harness execution remains skipped until `CI_GATES_FIXTURES_TOKEN` is configured; manual protected-tag validation passed for `single-image` (all stages and independent `verify`; run `50190151125`), `positive-vex` (quality through publish), and `negative-consumer-verify` (pipeline passes, independent `verify` fails with `consumer-verify-results`) |
-| Consumer onboarding/contract | Documented; contract check implemented |
-| Platform self-release workflow | Implemented; requires `PLATFORM_TAG_SIGNING_KEY` (tag signing) and `CI_GATES_FIXTURES_TOKEN` for live post-release fixture E2E; no `v1.0.0` tag yet |
+| Consumer verification workflow and trust-policy guide | Implemented; live protected-tag E2E passed on `single-image` run `50190151125` (all pipeline stages plus independent `verify`, five artifacts including `consumer-verify-results`); promoted `@v1` canonical branch run `50341401433` passed through `verify`, and post-release self-test fixture run `50334559706` passed the full tag path |
+| `self-test`, fixture consumers | Harness implemented and live; all ten canonical fixture branches are active at `@v1`/`?ref=v1` (fixture PRs #63–#72) and fixture metadata PR #73 marks them `active`. PR self-test run `50326032849` at `5fb296e` and post-release run `50334194461` on `v1.0.0` (`01abab3`) asserted all ten fixtures; initial post-release run `50330926188` hit a transient `git-upload-pack` 403 in an image job and was replaced by a new dispatch. Manual protected-tag validation also passed for `single-image`, `positive-vex`, and `negative-consumer-verify` |
+| Consumer onboarding/contract | Documented; contract check implemented; external maintainer onboarding validation pending |
+| Platform self-release workflow | Implemented and exercised: run `50330835296` released signed `v1.0.0` and moving `v1` at `01abab3` with GitHub release and dispatched post-release self-test. Requires `PLATFORM_TAG_SIGNING_KEY` and `CI_GATES_FIXTURES_TOKEN` |
 
 ## Related ADRs
 

@@ -13,11 +13,11 @@ Supporting detail moved out of `docs/PRD.md`. The PRD states **what** and **why*
 
 ## 2. Release Readiness (v1.0.0 Definition of Done)
 
-- [ ] All Must requirements across Scopes 1–6 implemented and linked to their scope specs.
-- [ ] Self-test suite (incl. negative security/policy fixtures) passes on PRs and release tags.
-- [ ] Lockfile sync, pin-lint, least-privilege IAM, and vulnerability gates enforced on `ci-gates` itself.
+- [ ] All Must requirements across Scopes 1–6 implemented and linked to their scope specs (scope specs and clean/warm cross-architecture reproducibility evidence remain follow-up).
+- [x] Self-test suite (incl. negative security/policy fixtures) passes on PRs and release tags (PR run `50326032849` at `5fb296e`; post-release run `50334194461` on `v1.0.0` after transient failure `50330926188`).
+- [x] Lockfile sync, pin-lint, least-privilege IAM, and vulnerability gates enforced on `ci-gates` itself (self-CI quality, workflow-permission tests, and unit-tested gate scripts).
 - [x] End-to-end digest promotion by the consumer pipeline and external consumer verification validated on a live tag (`single-image-e2e-20261218-001`, run `50190151125`).
-- [ ] Platform self-release produces signed `v1.0.0` and `@v1` tags without coupling to the consumer pipeline.
+- [x] Platform self-release produces signed `v1.0.0` and `@v1` tags without coupling to the consumer pipeline (release workflow run `50330835296`; both tags signed and resolve to `01abab3`; GitHub release published; post-release self-test passed on replacement dispatch `50334194461`).
 - [ ] Pilot adoption on at least one non-container app repo and one container repo.
 - [ ] Onboarding guide validated by an engineer outside Platform Engineering within 30 minutes.
 - [ ] Rollback procedure (revert consumer pin to prior immutable tag) documented and rehearsed.
