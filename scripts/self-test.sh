@@ -292,11 +292,17 @@ for id in "${fixture_ids[@]}"; do
 		continue
 	fi
 	if [[ "$trigger" == "pr" ]]; then
+		if ! "$git_bin" -C "$clone" fetch --quiet origin "$fixtures_default_branch"; then
+			warn "could not fetch metadata branch ${fixtures_default_branch} for ${id}"
+			failed=1
+			continue
+		fi
 		# Pull-request runs use the merge commit of head into base. Branching
 		# from the canonical fixture branch conflicts with metadata main (both
 		# own .github/workflows/ci.yml), which suppresses pull_request runs.
-		# Base the ephemeral branch on metadata main, then replace its tree with
-		# the fixture root so the PR is mergeable and exercises fixture changes.
+		# Base the ephemeral branch on the latest metadata main, then overlay
+		# the fixture root without deleting metadata-only files so concurrent
+		# docs updates on main cannot create delete/modify conflicts.
 		worktree_base="origin/${fixtures_default_branch}"
 	else
 		worktree_base="origin/${branch}"
@@ -311,7 +317,7 @@ for id in "${fixture_ids[@]}"; do
 	if ! (
 		cd "$worktree"
 		if [[ "$trigger" == "pr" ]]; then
-			"$git_bin" read-tree --reset -u "$fixture_sha"
+			"$git_bin" checkout "$fixture_sha" -- .
 		fi
 		rewrite_pins "$worktree"
 		if [[ "$skip_lock_sync" != "true" && "$id" != "negative-lock" && "$id" != "negative-pin" ]]; then

@@ -5,11 +5,11 @@
 Fix the live self-test pull-request trigger path and correct the fixture
 credential documentation discovered during the first configured live run.
 
-- Base PR-triggered ephemeral branches on metadata `main` and replace the tree
-  with the fixture root, so the PR merge ref is conflict-free and GitHub runs
-  the fixture workflow.
-- Add a bats regression proving the PR commit is parented on `main` and removes
-  metadata-only files while retaining the fixture root.
+- Base PR-triggered ephemeral branches on freshly fetched metadata `main` and
+  overlay the fixture root without deleting metadata-only files, so the PR
+  merge ref stays conflict-free and GitHub runs the fixture workflow.
+- Add a bats regression proving the PR commit is parented on `main` and preserves
+  metadata-only files while overlaying the fixture root.
 - Correct `CI_GATES_FIXTURES_TOKEN` scope to `contents: write`,
   `pull_requests: write`, `actions: write`, and `workflows: write` (plus
   metadata read) in onboarding and ADR-0014, with an amendment note.
@@ -19,7 +19,7 @@ credential documentation discovered during the first configured live run.
 
 - [x] Fix `scripts/self-test.sh` PR worktree staging and add regression test.
 - [x] Update token-scope docs and trap list.
-- [ ] Run script tests, shellcheck, shfmt, typos, workflow lints.
+- [x] Run script tests, shellcheck, shfmt, typos, workflow lints.
 - [ ] Commit signed, push branch, and run targeted live self-test.
 - [ ] Open PR, pass checks, merge.
 

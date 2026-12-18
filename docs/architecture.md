@@ -203,9 +203,10 @@ branches rewritten to the candidate full SHA, commits `test: self-test <fixture>
 <run-id>`, and syncs lockfiles except for `negative-lock`/`negative-pin`.
 Publishing fixtures run on protected E2E tags, non-container fixtures use PRs
 against the fixture repository's metadata `main` branch, and other container
-fixtures use branch dispatch. PR fixture branches are based on metadata `main`
-with the fixture root tree applied, so the PR merge ref is conflict-free and
-runs the fixture workflow against the candidate commit. `scripts/self-test-assert.sh` checks exact
+fixtures use branch dispatch. PR fixture branches are based on the latest metadata
+`main` with the fixture root overlaid, so the PR merge ref is conflict-free,
+preserves metadata-only docs to avoid delete/modify conflicts, and runs the fixture
+workflow against the candidate commit. `scripts/self-test-assert.sh` checks exact
 per-stage conclusions, consumer verification, artifacts, and overall result
 against the manifest; cleanup closes PRs and deletes ephemeral branches while
 retaining write-once tags.

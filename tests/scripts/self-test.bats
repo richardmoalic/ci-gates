@@ -342,7 +342,7 @@ SH
 	grep -Fq '| pass |' "$BATS_TEST_TMPDIR/summary.md"
 }
 
-@test "bases pull-request fixtures on metadata main with the fixture tree applied" {
+@test "bases pull-request fixtures on metadata main while overlaying the fixture root" {
 	run env "${common_env[@]}" \
 		SELF_TEST_FIXTURES=app \
 		FAKE_FIXTURE=app \
@@ -357,8 +357,7 @@ SH
 
 	[ "$parent_sha" = "$main_sha" ]
 	[ "$parent_sha" != "$app_sha" ]
-	run grep -Fxq 'METADATA.md' "$fake_dir/tree-files.txt"
-	[ "$status" -ne 0 ]
+	grep -Fxq 'METADATA.md' "$fake_dir/tree-files.txt"
 	grep -Fxq 'mise.toml' "$fake_dir/tree-files.txt"
 	grep -Fq ".github/workflows/pipeline-noncontainer.yml@${candidate_sha}" "$fake_dir/workflow.yml"
 	grep -Fq 'base=main' "$fake_dir/gh.log"
