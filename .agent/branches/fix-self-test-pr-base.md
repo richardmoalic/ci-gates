@@ -20,8 +20,9 @@ credential documentation discovered during the first configured live run.
 - [x] Fix `scripts/self-test.sh` PR worktree staging and add regression test.
 - [x] Update token-scope docs and trap list.
 - [x] Run script tests, shellcheck, shfmt, typos, workflow lints.
-- [ ] Commit signed, push branch, and run targeted live self-test.
-- [ ] Open PR, pass checks, merge.
+- [x] Commit signed, push branch, and run targeted live self-test (PR run
+      `50326032849` passed all ten fixtures).
+- [x] Open PR #26, pass checks, merge at `01abab3`.
 
 ## Checks
 
@@ -38,3 +39,7 @@ credential documentation discovered during the first configured live run.
 - Failed live self-test run `50311883610`: `negative-cve` dispatch passed
   assertions; `app` PR #41 was `CONFLICTING` at `7bef8d2` and produced no
   `pull_request` run.
+- Merged as `01abab37609d4263ccfd7278e4619d88f4bb7d78` with all ten fixtures
+  passing in PR run `50326032849` at `5fb296e`.
+- Post-release self-test run `50334194461` on `v1.0.0` also passed all ten
+  fixtures after transient failure `50330926188`.

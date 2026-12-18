@@ -201,17 +201,19 @@ The self-test harness is implemented in `.github/workflows/self-test.yml`,
 `scripts/self-test.sh`, and `scripts/self-test-assert.sh`. It runs on trusted
 same-repository PRs, `v*` release tags, and manual dispatches; fork PRs skip the
 job, and missing `CI_GATES_FIXTURES_TOKEN` emits a notice and skips live
-execution. All ten canonical bootstrap fixture branches now exist and pin
-`ci-gates` commit `bb3bdef4`; the dispatch credential is still unconfigured, so
-the live harness path has not run. Manual live validation has covered every
-branch at its expected gate, plus protected-tag runs for `single-image`
-(quality through publish plus independent `verify`, all five artifacts; run
-`50190151125`), `positive-vex` (quality through publish, all artifacts), and
-`negative-consumer-verify` (pipeline succeeds through publish; independent
-`verify` fails and retains `consumer-verify-results`). These manual runs prove
-GHCR accepts signatures, GitHub issues OIDC tokens, and tags are promoted, but
-they are not a harness pass; static validation and fake-`gh` tests still cannot
-replace a live `self-test` execution.
+execution. All ten canonical fixture branches are active at `@v1`/`?ref=v1`
+after fixture promotion PRs #63–#72, and fixture metadata PR #73 marks them
+`active`. Live harness execution is configured and validated: PR run
+`50326032849` passed all ten fixtures at `5fb296e`, and post-release dispatch
+`50334194461` passed all ten on `v1.0.0` (`01abab3`). The initial post-release
+dispatch `50330926188` failed on a transient upstream `git-upload-pack` HTTP 403
+in `negative-consumer-verify`'s image job; a new dispatch was used because
+write-once E2E tags cannot be reused. Earlier manual protected-tag runs provide
+supporting evidence for `single-image` (quality through publish plus independent
+`verify`, all five artifacts; run `50190151125`), `positive-vex` (quality through
+publish, all artifacts; run `50187635427`), and `negative-consumer-verify`
+(pipeline succeeds through publish; independent `verify` fails and retains
+`consumer-verify-results`; run `50187635405`).
 
 Platform self-release is implemented separately in
 `.github/workflows/release.yml` and `scripts/release-platform.sh`; it is never
@@ -244,11 +246,11 @@ one complete consumer root per branch (ADR-0014).
 
 Fixture execution rules:
 
-- Canonical fixture branches pin `@v1` after platform release; before `v1` they
-  are SHA-pinned bootstrap roots (fixture ADR-0005). The `self-test` harness
-  tests unmerged `ci-gates` commits by pushing ephemeral SHA-pinned branches
-  (`@<ci-gates-sha>` with Conventional Commits) and unique protected E2E tags
-  (`single-image-e2e-*`).
+- Canonical fixture branches pin `@v1`/`?ref=v1` and are `active`; the pre-v1
+  bootstrap phase was promoted through reviewed fixture PRs #63–#72 (fixture
+  ADR-0005). The `self-test` harness tests unmerged `ci-gates` commits by
+  pushing ephemeral SHA-pinned branches (`@<ci-gates-sha>` with Conventional
+  Commits) and unique protected E2E tags (`single-image-e2e-*`).
 - Wildcard repository rulesets on the public `ci-gates-fixtures` repository
   protect both canonical and ephemeral E2E refs so `github.ref_protected` is
   `true` for `attest`, `verify`, and `publish`.
@@ -264,6 +266,8 @@ Fixture execution rules:
   `negative-secret`) run through a PR from the ephemeral branch to the fixture
   repository's metadata `main` branch so `BASE_SHA..HEAD_SHA` scanning includes
   the fixture branch changes; other container fixtures use branch dispatch.
+  PR fixture branches overlay the fixture root on latest metadata `main`,
+  preserving metadata-only files to avoid delete/modify conflicts.
 - The harness closes pull requests before deleting ephemeral branches even when
   assertions fail, and retains write-once E2E tags for audit. It verifies the run
   event and head SHA before asserting exact per-job conclusions, consumer

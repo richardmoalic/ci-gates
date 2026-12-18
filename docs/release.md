@@ -57,6 +57,26 @@ gh release view v1.0.0 --repo richardmoalic/ci-gates
 gh run list --repo richardmoalic/ci-gates --workflow self-test.yml --event workflow_dispatch
 ```
 
+## Released versions
+
+### v1.0.0 (2026-12-18)
+
+- Release workflow run `50330835296` on `main` created and pushed the signed
+  annotated tags `v1.0.0` and moving `v1`; both resolve to
+  `01abab37609d4263ccfd7278e4619d88f4bb7d78`.
+- The tag signature verifies against the release public key with fingerprint
+  `ED25519 SHA256:0uYBQ8f3A4r/I6exaq/11jxsxKuJASNkHsKx4N8te2M`, and the GitHub
+  release is published at
+  <https://github.com/richardmoalic/ci-gates/releases/tag/v1.0.0>.
+- The workflow explicitly dispatched post-release self-test run `50330926188` on
+  `v1.0.0`. It failed in `negative-consumer-verify`'s image job due to a
+  transient upstream `git-upload-pack` HTTP 403, not a gate verdict. Because E2E
+  tags are write-once, recovery used a new `workflow_dispatch` on `v1.0.0`:
+  run `50334194461` passed all ten fixtures.
+- Fixture promotion then moved all ten canonical branches to `?ref=v1`/`@v1`
+  through fixture PRs #63–#72, and fixture metadata PR #73 marked them `active`
+  and moved the metadata baseline include to `?ref=v1`.
+
 ## Recovery
 
 - A pre-existing `vX.Y.Z` tag is rejected; release tags are immutable. Bump the
