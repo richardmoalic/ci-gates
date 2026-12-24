@@ -48,6 +48,8 @@ jobs:
         run: ./bin/mise exec -- bash .ci-gates/scripts/pin-lint.sh .
       - name: Lint remote execution
         run: ./bin/mise exec -- bash .ci-gates/scripts/remote-exec-lint.sh .
+      - name: Validate docs structure
+        run: ./bin/mise exec -- bash .ci-gates/scripts/docs-structure-check.sh .
       - name: Validate commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

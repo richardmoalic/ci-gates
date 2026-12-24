@@ -1,0 +1,48 @@
+# docs-structure-schema.yaml
+#
+# Markdown/RST document structure schema for ci-gates.
+# Enforced by scripts/docs-structure-check.sh (mdsmith/tiredize-style
+# "required-structure" rule): required sections, heading levels, declaration
+# order, repetition, and max-file-length / max-section-length line caps.
+#
+# CI gates own pass/fail; consumers own this file ("how to write"). A consumer
+# opts in by committing a docs-structure-schema.yaml at their repository root;
+# without one the gate skips (exit 0) and does not block their merge.
+
+version: 1
+
+# Caps are in lines. A section runs from its heading through the line before the
+# next heading of the same or higher level (lower level number = higher level),
+# or end of file.
+max_file_length: 500
+max_section_length: 200
+
+# Directory prefixes whose documents are skipped. CI/agent/instruction trees are
+# not user documentation; AGENTS.md and README.md are still scanned.
+exclude:
+  - ".agent/"
+  - ".opencode/"
+  - ".github/"
+
+required_sections:
+  # Document title: exactly one level-1 heading, no repetition.
+  - id: title
+    pattern: "^"
+    level: 1
+    order: 1
+    allow_repeat: false
+    message: "Document must contain exactly one level-1 (H1) title heading."
+
+# Consumers strengthen their own schema, for example:
+#   - id: status
+#     pattern: "^Status:"
+#     level: 2
+#     order: 2
+#     allow_repeat: false
+#   - id: scope
+#     pattern: "^Scope"
+#     level: 2
+#     order: 3
+#     allow_repeat: false
+# Patterns are matched against heading text (leading hashes already stripped).
+# An empty pattern matches any heading of the required level.
