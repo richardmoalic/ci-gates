@@ -21,6 +21,9 @@ pre-commit:
       run: ./bin/mise run lint:yamlfmt -- {staged_files}
     typos:
       run: ./bin/mise run lint:typos -- {staged_files}
+    docs-structure:
+      glob: "{*.md,**/*.md,*.rst,**/*.rst}"
+      run: ./bin/mise run docs:structure-check
     actionlint:
       glob: ".github/workflows/*.{yml,yaml}"
       run: ./bin/mise run lint:actionlint -- {staged_files}
