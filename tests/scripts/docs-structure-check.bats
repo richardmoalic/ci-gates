@@ -170,6 +170,7 @@ MD
 
 @test "fails when the file exceeds max_file_length" {
     write_schema
+    mkdir -p "$REPO/docs"
     {
         echo '# Title'
         echo '## Overview'
@@ -185,6 +186,7 @@ MD
 
 @test "fails when a section exceeds max_section_length" {
     write_schema
+    mkdir -p "$REPO/docs"
     {
         echo '# Title'
         echo '## Overview'
