@@ -73,6 +73,10 @@ run = "yamlfmt -lint"
 description = "Validate a commit message with cocogitto"
 run = "cog verify --file"
 
+[tasks."docs:structure-check"]
+description = "Validate Markdown/RST docs structure against docs-structure-schema.yaml"
+run = "bash scripts/docs-structure-check.sh"
+
 [tasks.run-manifest]
 description = "Write ci-tools.json with the active locked tool inventory"
 run = "bash scripts/run-manifest.sh"
